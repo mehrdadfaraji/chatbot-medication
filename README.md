@@ -1,35 +1,77 @@
-This is a Kotlin Multiplatform project targeting Android, iOS.
+# Chatbot — a Kotlin Multiplatform AI chatbot
 
-* [/composeApp](./composeApp/src) is for code that will be shared across your Compose Multiplatform applications.
-  It contains several subfolders:
-  - [commonMain](./composeApp/src/commonMain/kotlin) is for code that’s common for all targets.
-  - Other folders are for Kotlin code that will be compiled for only the platform indicated in the folder name.
-    For example, if you want to use Apple’s CoreCrypto for the iOS part of your Kotlin app,
-    the [iosMain](./composeApp/src/iosMain/kotlin) folder would be the right place for such calls.
-    Similarly, if you want to edit the Desktop (JVM) specific part, the [jvmMain](./composeApp/src/jvmMain/kotlin)
-    folder is the appropriate location.
+A cross-platform AI chatbot built as a hands-on Kotlin Multiplatform (KMP)
+course project. One shared Kotlin codebase and one shared Compose Multiplatform
+UI drive both an Android app and an iOS app.
 
-* [/iosApp](./iosApp/iosApp) contains iOS applications. Even if you’re sharing your UI with Compose Multiplatform,
-  you need this entry point for your iOS app. This is also where you should add SwiftUI code for your project.
+> Status: **v0.1.0-setup** — project scaffolded, both apps build and run, no
+> feature code yet. The AI feature is built incrementally across the lessons
+> listed below.
 
-### Build and Run Android Application
+## Tech stack
 
-To build and run the development version of the Android app, use the run configuration from the run widget
-in your IDE’s toolbar or build it directly from the terminal:
-- on macOS/Linux
-  ```shell
-  ./gradlew :composeApp:assembleDebug
-  ```
-- on Windows
-  ```shell
-  .\gradlew.bat :composeApp:assembleDebug
-  ```
+| Area            | Choice                                                         |
+| --------------- | -------------------------------------------------------------- |
+| Language        | Kotlin 2.3.20                                                  |
+| UI              | Compose Multiplatform 1.10.3 (shared `commonMain` UI)          |
+| Android         | AGP 8.11.2, compile/target SDK 36, min SDK 24                  |
+| iOS             | Xcode 26 / iOS 18.2+, Kotlin/Native framework (`ComposeApp`)   |
+| Build           | Gradle 8.14.3, version catalog (`gradle/libs.versions.toml`)   |
+| Networking      | Ktor 3.4.2 (OkHttp on Android, Darwin on iOS)                  |
+| Serialization   | kotlinx-serialization-json 1.10.0                              |
 
-### Build and Run iOS Application
+## Project layout
 
-To build and run the development version of the iOS app, use the run configuration from the run widget
-in your IDE’s toolbar or open the [/iosApp](./iosApp) directory in Xcode and run it from there.
+```
+chatbot/
+├── composeApp/                              # shared KMP module + Android app
+│   └── src/
+│       ├── commonMain/kotlin/com/example/chatbot/
+│       │   ├── data/                        # API clients, DTOs, repositories
+│       │   ├── domain/                      # models, use-cases
+│       │   └── ui/                          # Compose screens & view-models
+│       ├── androidMain/                     # Android entry point (MainActivity)
+│       └── iosMain/                         # iOS entry point (MainViewController)
+├── iosApp/                                  # Xcode project that embeds ComposeApp.framework
+├── gradle/libs.versions.toml                # single source of truth for versions
+└── settings.gradle.kts
+```
 
----
+## Getting started
 
-Learn more about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html)…
+Prerequisites: JDK 17+, Android SDK 36 (`ANDROID_HOME` or `sdk.dir` in
+`local.properties`), Xcode 26 with an iOS 18.2+ simulator.
+
+### Android
+
+```shell
+./gradlew :composeApp:installDebug
+adb shell am start -n com.example.chatbot/.MainActivity
+```
+
+### iOS
+
+```shell
+open iosApp/iosApp.xcodeproj
+# then press ⌘R in Xcode — the "Compile Kotlin Framework" build phase
+# calls ./gradlew :composeApp:embedAndSignAppleFrameworkForXcode automatically.
+```
+
+To sign for a real device, set `TEAM_ID` in `iosApp/Configuration/Config.xcconfig`.
+
+## Lesson roadmap (coming soon)
+
+| Lesson | Title                                                    | Status      |
+| -----: | -------------------------------------------------------- | ----------- |
+|      1 | Scaffold KMP project with Compose Multiplatform UI       | done — v0.1.0-setup |
+|      2 | Design the domain model & the chat screen skeleton       | coming soon |
+|      3 | Implement `ChatViewModel` & state handling in `ui/`      | coming soon |
+|      4 | Wire Ktor + kotlinx-serialization in `data/` (LLM calls) | coming soon |
+|      5 | Streaming responses with Ktor SSE / Flow                 | coming soon |
+|      6 | Persistence: history with SQLDelight/DataStore           | coming soon |
+|      7 | Polish: Material 3 theming, dark mode, iOS parity pass   | coming soon |
+|      8 | Release builds & signing (Android + iOS)                 | coming soon |
+
+## License
+
+TBD.

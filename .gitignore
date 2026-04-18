@@ -1,19 +1,68 @@
-*.iml
-.kotlin
-.gradle
-**/build/
-xcuserdata
+# ---------- Gradle / Kotlin ----------
+.gradle/
+build/
 !src/**/build/
+.kotlin/
+out/
+*.log
+*.hprof
+
+# ---------- IntelliJ / Android Studio ----------
+.idea/
+*.iml
+*.ipr
+*.iws
+captures/
+.externalNativeBuild/
+.cxx/
+
+# ---------- Android ----------
 local.properties
-.idea
-.DS_Store
-captures
-.externalNativeBuild
-.cxx
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+/app/release/
+proguard/
+
+# ---------- Kotlin/Native ----------
+.konan/
+kotlin-js-store/
+
+# ---------- Xcode ----------
+xcuserdata/
+*.xcuserstate
+*.moved-aside
+*.xccheckout
+*.xcscmblueprint
+DerivedData/
 *.xcodeproj/*
 !*.xcodeproj/project.pbxproj
 !*.xcodeproj/xcshareddata/
 !*.xcodeproj/project.xcworkspace/
 !*.xcworkspace/contents.xcworkspacedata
 **/xcshareddata/WorkspaceSettings.xcsettings
+
+# ---------- CocoaPods / SwiftPM ----------
+Pods/
+.swiftpm/
+Package.resolved
+
+# ---------- Fastlane / iOS build artefacts ----------
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots/**/*.png
+fastlane/test_output
+
+# ---------- Node (in case of future Web target) ----------
 node_modules/
+
+# ---------- OS ----------
+.DS_Store
+Thumbs.db
+
+# ---------- Secrets ----------
+*.env
+*.env.local
+secrets.properties
