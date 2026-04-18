@@ -1,10 +1,10 @@
 package com.example.chatbot.data
 
 import com.example.chatbot.data.remote.ClaudeJson
+import com.example.chatbot.data.remote.claudeHttpClient
 import com.example.chatbot.data.remote.dto.ClaudeMessage
 import com.example.chatbot.data.remote.dto.ClaudeRequest
 import com.example.chatbot.data.remote.dto.StreamDelta
-import com.example.chatbot.data.remote.httpClient
 import com.example.chatbot.domain.AiRepository
 import com.example.chatbot.domain.Message
 import com.example.chatbot.domain.Role
@@ -196,7 +196,7 @@ class ClaudeRepository(
             maxTokens: Int = DEFAULT_MAX_TOKENS,
             systemPrompt: String? = null,
         ): ClaudeRepository = ClaudeRepository(
-            client = httpClient(apiKey),
+            client = claudeHttpClient(apiKey),
             model = model,
             maxTokens = maxTokens,
             systemPrompt = systemPrompt,
