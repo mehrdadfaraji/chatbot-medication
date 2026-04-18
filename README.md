@@ -4,9 +4,10 @@ A cross-platform AI chatbot built as a hands-on Kotlin Multiplatform (KMP)
 course project. One shared Kotlin codebase and one shared Compose Multiplatform
 UI drive both an Android app and an iOS app.
 
-> Status: **v0.1.0-setup** — project scaffolded, both apps build and run, no
-> feature code yet. The AI feature is built incrementally across the lessons
-> listed below.
+> Status: **v0.2.0-ui-skeleton** — domain models, `ChatViewModel`, and the
+> Compose `ChatScreen` are in. Both apps open straight into the chat and
+> echo user input back as a placeholder. The real LLM call is wired in
+> Lesson 4.
 
 ## Tech stack
 
@@ -64,8 +65,8 @@ To sign for a real device, set `TEAM_ID` in `iosApp/Configuration/Config.xcconfi
 | Lesson | Title                                                    | Status      |
 | -----: | -------------------------------------------------------- | ----------- |
 |      1 | Scaffold KMP project with Compose Multiplatform UI       | done — v0.1.0-setup |
-|      2 | Design the domain model & the chat screen skeleton       | coming soon |
-|      3 | Implement `ChatViewModel` & state handling in `ui/`      | coming soon |
+|      2 | Design the domain model & the chat screen skeleton       | done — v0.2.0-ui-skeleton |
+|      3 | Implement `ChatViewModel` & state handling in `ui/`      | done — v0.2.0-ui-skeleton |
 |      4 | Wire Ktor + kotlinx-serialization in `data/` (LLM calls) | coming soon |
 |      5 | Streaming responses with Ktor SSE / Flow                 | coming soon |
 |      6 | Persistence: history with SQLDelight/DataStore           | coming soon |
