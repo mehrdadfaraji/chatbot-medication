@@ -18,9 +18,11 @@ import io.ktor.http.ContentType
 import io.ktor.http.isSuccess
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.readUTF8Line
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.serialization.SerializationException
 
 /**
@@ -106,7 +108,22 @@ class GroqRepository(
             }
             parseSseStream(response.bodyAsChannel())
         }
-    }
+    }.flowOn(Dispatchers.Default)
+    // ^ Critical on iOS. Ktor's Darwin engine runs `execute { }` and
+    // the body-channel reads on its own internal dispatcher, while the
+    // ViewModel collects from Dispatchers.Main.immediate. A bare
+    // `flow { }` would throw "Flow invariant is violated" the moment
+    // emit() runs off-main. `flowOn` pins the entire upstream (Ktor
+    // call + SSE parse + emit) to a single background dispatcher and
+    // inserts a fused channel for the Main handoff. Also a correctness
+    // win on Android: network I/O should never sit on Main even when
+    // OkHttp happens to tolerate it.
+    //
+    // We use Dispatchers.Default because Dispatchers.IO is still marked
+    // `internal` in the common-code surface of kotlinx-coroutines 1.10.
+    // For a single streaming HTTP call, Default is perfectly adequate;
+    // if this ever grows into many-concurrent streams, switch to
+    // `Dispatchers.Default.limitedParallelism(N)` or a named IO pool.
 
     /**
      * Drains the SSE channel, emitting the `content` field of each

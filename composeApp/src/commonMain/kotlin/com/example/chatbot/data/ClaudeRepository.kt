@@ -18,9 +18,11 @@ import io.ktor.http.ContentType
 import io.ktor.http.isSuccess
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.readUTF8Line
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.serialization.SerializationException
 
 /**
@@ -122,7 +124,9 @@ class ClaudeRepository(
             }
             parseSseStream(response.bodyAsChannel())
         }
-    }
+    }.flowOn(Dispatchers.Default)
+    // ^ See GroqRepository for the rationale — same Ktor/Darwin
+    // flow-invariant trap applies to Anthropic's streaming endpoint.
 
     /**
      * Drains the SSE byte channel one line at a time, emitting a text
