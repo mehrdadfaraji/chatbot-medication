@@ -4,12 +4,14 @@ A cross-platform AI chatbot built as a hands-on Kotlin Multiplatform (KMP)
 course project. One shared Kotlin codebase and one shared Compose Multiplatform
 UI drive both an Android app and an iOS app.
 
-> Status: **v0.3.0-viewmodel** — domain models, `AiRepository` +
-> `FakeAiRepository`, a cancellation-aware `ChatViewModel` with
-> `ChatUiState`, and a Compose `ChatScreen` with typing indicator,
-> live-streaming bubbles, auto-scroll, and busy-state send button.
-> Unit tests for the ViewModel run green on both Android (JVM) and
-> iOS (Kotlin/Native). The real LLM call is wired in Lesson 4.
+> Status: **post-v0.3.0-viewmodel** — everything above, plus a real
+> `ClaudeRepository` that posts to the Anthropic Messages API over
+> Ktor and streams tokens back via SSE parsed directly off the
+> response `ByteReadChannel`. The `HttpClient` factory is
+> expect/actual — OkHttp on Android, Darwin on iOS. The `ChatViewModel`
+> still defaults to `FakeAiRepository` so the app runs with zero
+> configuration; swap in `ClaudeRepository.create(apiKey = ...)` to
+> talk to the real model.
 
 ## Tech stack
 
@@ -70,8 +72,8 @@ To sign for a real device, set `TEAM_ID` in `iosApp/Configuration/Config.xcconfi
 |      1 | Scaffold KMP project with Compose Multiplatform UI       | done — v0.1.0-setup |
 |      2 | Design the domain model & the chat screen skeleton       | done — v0.2.0-ui-skeleton |
 |      3 | Implement `ChatViewModel`, streaming UI & tests          | done — v0.3.0-viewmodel |
-|      4 | Wire Ktor + kotlinx-serialization in `data/` (LLM calls) | coming soon |
-|      5 | Streaming responses with Ktor SSE / Flow                 | coming soon |
+|      4 | Wire Ktor + kotlinx-serialization in `data/` (LLM calls) | done (merged into Lesson 5) |
+|      5 | Streaming Anthropic responses via Ktor + SSE             | done (HEAD) |
 |      6 | Persistence: history with SQLDelight/DataStore           | coming soon |
 |      7 | Polish: Material 3 theming, dark mode, iOS parity pass   | coming soon |
 |      8 | Release builds & signing (Android + iOS)                 | coming soon |
