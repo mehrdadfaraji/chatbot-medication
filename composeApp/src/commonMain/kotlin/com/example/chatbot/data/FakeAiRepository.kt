@@ -17,11 +17,16 @@ import kotlinx.coroutines.flow.flow
  * Concatenating every delta yields the full reply.
  */
 class FakeAiRepository(
+    private val firstTokenDelayMs: Long = 450L,
     private val wordDelayMs: Long = 80L,
     private val replies: List<String> = DefaultReplies,
 ) : AiRepository {
 
     override fun sendMessage(history: List<Message>): Flow<String> = flow {
+        // Simulate network latency / time-to-first-token so the UI's
+        // Loading state (typing indicator) is actually observable.
+        delay(firstTokenDelayMs)
+
         val reply = replies[history.size % replies.size]
         reply.split(' ').forEachIndexed { index, word ->
             val delta = if (index == 0) word else " $word"

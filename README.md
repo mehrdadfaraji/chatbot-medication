@@ -4,10 +4,12 @@ A cross-platform AI chatbot built as a hands-on Kotlin Multiplatform (KMP)
 course project. One shared Kotlin codebase and one shared Compose Multiplatform
 UI drive both an Android app and an iOS app.
 
-> Status: **v0.2.0-ui-skeleton** — domain models, `ChatViewModel`, and the
-> Compose `ChatScreen` are in. Both apps open straight into the chat and
-> echo user input back as a placeholder. The real LLM call is wired in
-> Lesson 4.
+> Status: **v0.3.0-viewmodel** — domain models, `AiRepository` +
+> `FakeAiRepository`, a cancellation-aware `ChatViewModel` with
+> `ChatUiState`, and a Compose `ChatScreen` with typing indicator,
+> live-streaming bubbles, auto-scroll, and busy-state send button.
+> Unit tests for the ViewModel run green on both Android (JVM) and
+> iOS (Kotlin/Native). The real LLM call is wired in Lesson 4.
 
 ## Tech stack
 
@@ -20,6 +22,7 @@ UI drive both an Android app and an iOS app.
 | Build           | Gradle 8.14.3, version catalog (`gradle/libs.versions.toml`)   |
 | Networking      | Ktor 3.4.2 (OkHttp on Android, Darwin on iOS)                  |
 | Serialization   | kotlinx-serialization-json 1.10.0                              |
+| Testing         | kotlin-test, kotlinx-coroutines-test 1.10.2, Turbine 1.2.1     |
 
 ## Project layout
 
@@ -66,7 +69,7 @@ To sign for a real device, set `TEAM_ID` in `iosApp/Configuration/Config.xcconfi
 | -----: | -------------------------------------------------------- | ----------- |
 |      1 | Scaffold KMP project with Compose Multiplatform UI       | done — v0.1.0-setup |
 |      2 | Design the domain model & the chat screen skeleton       | done — v0.2.0-ui-skeleton |
-|      3 | Implement `ChatViewModel` & state handling in `ui/`      | done — v0.2.0-ui-skeleton |
+|      3 | Implement `ChatViewModel`, streaming UI & tests          | done — v0.3.0-viewmodel |
 |      4 | Wire Ktor + kotlinx-serialization in `data/` (LLM calls) | coming soon |
 |      5 | Streaming responses with Ktor SSE / Flow                 | coming soon |
 |      6 | Persistence: history with SQLDelight/DataStore           | coming soon |

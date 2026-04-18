@@ -6,6 +6,7 @@ import com.example.chatbot.data.FakeAiRepository
 import com.example.chatbot.domain.AiRepository
 import com.example.chatbot.domain.Message
 import com.example.chatbot.domain.Role
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
@@ -13,7 +14,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -23,17 +23,32 @@ import kotlinx.coroutines.launch
  * swaps it for the real Ktor-backed implementation without touching
  * this class.
  *
- * Streaming strategy: when the user sends a turn we immediately append
- * the user message plus an empty assistant placeholder, then collect
- * the repository's `Flow<String>` and append each delta onto that
- * placeholder's content. This drives a live, growing bubble in the UI
- * without any new state type.
+ * Exposes two observable streams:
  *
- * Cancellation: only one assistant stream is in flight at a time. If
- * the user fires another turn before the current reply finishes,
- * [streamingJob] is cancelled first; [onCompletion] then drops the
- * half-finished assistant bubble if no tokens ever arrived, so the UI
- * doesn't retain an orphan empty message.
+ *  - [messages]  — the confirmed, committed list of user and assistant
+ *                  turns. During streaming, the latest assistant
+ *                  message grows in place as tokens arrive.
+ *  - [state]     — transient per-turn UI signal. Cycles:
+ *                  `Idle → Loading → Streaming(partial) → Idle` on
+ *                  success, or terminates in `Error` on failure.
+ *
+ * ### Streaming strategy
+ *
+ * When the user sends a turn we immediately append the user message
+ * and flip [state] to [ChatUiState.Loading] — no assistant placeholder
+ * is created yet, so the UI can render a clean typing indicator with
+ * nothing behind it. On the **first** token we append a new assistant
+ * message; subsequent tokens mutate its `content` in place.
+ *
+ * ### Cancellation
+ *
+ * Only one assistant stream is in flight at a time. If the user fires
+ * another turn before the current reply finishes, [streamingJob] is
+ * cancelled first. The cancelled coroutine deliberately does **not**
+ * touch [state] — the new turn has already set [state] back to
+ * [ChatUiState.Loading], and we don't want a racing reset to overwrite
+ * it. The partial assistant bubble from the interrupted turn (if any)
+ * stays in the transcript as a record of what was cut off.
  */
 @OptIn(ExperimentalUuidApi::class)
 class ChatViewModel(
@@ -42,6 +57,9 @@ class ChatViewModel(
 
     private val _messages = MutableStateFlow<List<Message>>(emptyList())
     val messages: StateFlow<List<Message>> = _messages.asStateFlow()
+
+    private val _state = MutableStateFlow<ChatUiState>(ChatUiState.Idle)
+    val state: StateFlow<ChatUiState> = _state.asStateFlow()
 
     private var streamingJob: Job? = null
 
@@ -53,33 +71,48 @@ class ChatViewModel(
 
         val userMsg = newMessage(Role.User, trimmed)
         val historyWithUser = _messages.value + userMsg
-
-        val assistantId = Uuid.random().toString()
-        val placeholder = Message(
-            id = assistantId,
-            role = Role.Assistant,
-            content = "",
-            createdAt = Clock.System.now().toEpochMilliseconds(),
-        )
-
-        _messages.value = historyWithUser + placeholder
+        _messages.value = historyWithUser
+        _state.value = ChatUiState.Loading
 
         streamingJob = viewModelScope.launch {
-            repository.sendMessage(historyWithUser)
-                .onCompletion { cause ->
-                    if (cause != null) {
+            val buffer = StringBuilder()
+            var assistantId: String? = null
+
+            try {
+                repository.sendMessage(historyWithUser).collect { delta ->
+                    buffer.append(delta)
+
+                    val id = assistantId
+                    if (id == null) {
+                        val newId = Uuid.random().toString()
+                        assistantId = newId
+                        _messages.update {
+                            it + Message(
+                                id = newId,
+                                role = Role.Assistant,
+                                content = delta,
+                                createdAt = Clock.System.now().toEpochMilliseconds(),
+                            )
+                        }
+                    } else {
                         _messages.update { list ->
-                            list.filterNot { m -> m.id == assistantId && m.content.isEmpty() }
+                            list.map { m ->
+                                if (m.id == id) m.copy(content = m.content + delta) else m
+                            }
                         }
                     }
+
+                    _state.value = ChatUiState.Streaming(buffer.toString())
                 }
-                .collect { delta ->
-                    _messages.update { list ->
-                        list.map { m ->
-                            if (m.id == assistantId) m.copy(content = m.content + delta) else m
-                        }
-                    }
-                }
+                _state.value = ChatUiState.Idle
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Throwable) {
+                _state.value = ChatUiState.Error(
+                    message = e.message ?: "Something went wrong.",
+                    cause = e,
+                )
+            }
         }
     }
 

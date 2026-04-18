@@ -1,5 +1,11 @@
 package com.example.chatbot.ui
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,11 +16,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -57,12 +65,20 @@ fun ChatScreen(
     viewModel: ChatViewModel = viewModel { ChatViewModel() },
 ) {
     val messages by viewModel.messages.collectAsStateWithLifecycle()
+    val state by viewModel.state.collectAsStateWithLifecycle()
     var input by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
 
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.lastIndex)
+    val isStreaming = state is ChatUiState.Loading || state is ChatUiState.Streaming
+    val showTypingIndicator = state is ChatUiState.Loading
+    // Re-key on the length of the last message's content so the list scrolls
+    // as tokens append to the live assistant bubble, not just on new items.
+    val lastContentLength = messages.lastOrNull()?.content?.length ?: 0
+
+    LaunchedEffect(messages.size, lastContentLength, showTypingIndicator) {
+        val lastIdx = messages.size - 1 + if (showTypingIndicator) 1 else 0
+        if (lastIdx >= 0) {
+            listState.animateScrollToItem(lastIdx)
         }
     }
 
@@ -85,7 +101,7 @@ fun ChatScreen(
                     .fillMaxWidth()
                     .weight(1f),
             ) {
-                if (messages.isEmpty()) {
+                if (messages.isEmpty() && !showTypingIndicator) {
                     EmptyState()
                 } else {
                     LazyColumn(
@@ -97,13 +113,23 @@ fun ChatScreen(
                         items(messages, key = { it.id }) { message ->
                             MessageBubble(message)
                         }
+                        if (showTypingIndicator) {
+                            item(key = "typing-indicator") {
+                                TypingIndicator()
+                            }
+                        }
                     }
                 }
+            }
+
+            (state as? ChatUiState.Error)?.let { error ->
+                ErrorBanner(error.message)
             }
 
             Composer(
                 value = input,
                 onValueChange = { input = it },
+                canSend = !isStreaming,
                 onSend = {
                     viewModel.sendMessage(input)
                     input = ""
@@ -143,11 +169,77 @@ private fun MessageBubble(message: Message) {
     }
 }
 
+@Composable
+private fun TypingIndicator() {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Start,
+    ) {
+        Surface(
+            color = AssistantBubbleColor,
+            shape = RoundedCornerShape(
+                topStart = 16.dp,
+                topEnd = 16.dp,
+                bottomStart = 4.dp,
+                bottomEnd = 16.dp,
+            ),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TypingDot(delayMillis = 0)
+                TypingDot(delayMillis = 150)
+                TypingDot(delayMillis = 300)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TypingDot(delayMillis: Int) {
+    val transition = rememberInfiniteTransition(label = "typing")
+    val alpha by transition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 500, delayMillis = delayMillis),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "typing-dot-alpha",
+    )
+    Box(
+        modifier = Modifier
+            .size(8.dp)
+            .background(
+                color = AssistantBubbleTextColor.copy(alpha = alpha),
+                shape = CircleShape,
+            ),
+    )
+}
+
+@Composable
+private fun ErrorBanner(message: String) {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            text = message,
+            color = MaterialTheme.colorScheme.onErrorContainer,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+        )
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Composer(
     value: String,
     onValueChange: (String) -> Unit,
+    canSend: Boolean,
     onSend: () -> Unit,
 ) {
     Surface(
@@ -168,12 +260,14 @@ private fun Composer(
                 maxLines = 4,
                 shape = RoundedCornerShape(24.dp),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { if (value.isNotBlank()) onSend() }),
+                keyboardActions = KeyboardActions(
+                    onSend = { if (canSend && value.isNotBlank()) onSend() },
+                ),
             )
             Spacer(Modifier.width(8.dp))
             Button(
                 onClick = onSend,
-                enabled = value.isNotBlank(),
+                enabled = canSend && value.isNotBlank(),
                 shape = RoundedCornerShape(24.dp),
             ) {
                 Text("Send")
@@ -198,7 +292,7 @@ private fun EmptyState() {
         )
         Spacer(Modifier.width(1.dp))
         Text(
-            text = "Type a message below and the assistant will echo it back.",
+            text = "Type a message below and the assistant will reply word-by-word.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
