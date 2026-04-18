@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.chatbot.data.FakeAiRepository
 import com.example.chatbot.domain.AiRepository
 import com.example.chatbot.domain.Message
+import com.example.chatbot.domain.ModelLoadState
 import com.example.chatbot.domain.Role
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
@@ -53,6 +54,14 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalUuidApi::class)
 class ChatViewModel(
     private val repository: AiRepository = FakeAiRepository(),
+    /**
+     * Lifecycle of the underlying model. For remote backends (Groq,
+     * Fake) this is a permanently-`Ready` constant; for on-device it
+     * reflects the MediaPipe load state and lets the UI draw a
+     * one-time "Loading Gemma 2B…" affordance.
+     */
+    val modelLoadState: StateFlow<ModelLoadState> =
+        MutableStateFlow<ModelLoadState>(ModelLoadState.Ready).asStateFlow(),
 ) : ViewModel() {
 
     private val _messages = MutableStateFlow<List<Message>>(emptyList())

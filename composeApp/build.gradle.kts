@@ -27,6 +27,28 @@ val groqApiKey: String = run {
     props.getProperty("groq.api.key", "")
 }
 
+// -----------------------------------------------------------------------------
+// On-device model selection:
+// Whatever single `.bin` sits in rootProject's /model/ directory is the model
+// the app ships with. Swapping between `gemma-2b-it-gpu-int4.bin` (real
+// device) and `gemma-2b-it-cpu-int4.bin` (emulator / simulator) is a pure
+// file swap — no code changes. Gradle reads the filename at configuration
+// time and bakes it into BuildConfig.GEMMA_MODEL_ASSET_NAME so the runtime
+// `assets.open(...)` call resolves correctly.
+//
+// If /model/ is empty (fresh clone without a model download) we fall back to
+// the GPU filename; the APK will still build (sans model) and the on-device
+// repo will surface a ModelLoadState.Failed telling the user to drop a .bin
+// in place.
+// -----------------------------------------------------------------------------
+val gemmaModelAssetName: String = run {
+    val modelDir = rootProject.file("model")
+    val candidate = modelDir.takeIf { it.isDirectory }
+        ?.listFiles { f -> f.isFile && f.name.endsWith(".bin") }
+        ?.minByOrNull { it.name }
+    candidate?.name ?: "gemma-2b-it-cpu-int4.bin"
+}
+
 val generatedIosSecretsDir = layout.buildDirectory.dir("generated/iosSecrets/kotlin")
 
 val generateIosSecrets by tasks.registering {
@@ -53,6 +75,13 @@ val generateIosSecrets by tasks.registering {
 }
 
 kotlin {
+    // Silence the "expect/actual classes are in Beta" warning — we rely
+    // on expect classes intentionally (OnDeviceRepository) and accept
+    // the Beta status. Can be removed when KT-61573 is stabilised.
+    compilerOptions {
+        freeCompilerArgs.add("-Xexpect-actual-classes")
+    }
+
     androidTarget {
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_11)
@@ -74,6 +103,10 @@ kotlin {
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.androidx.activity.compose)
             implementation(libs.ktor.client.okhttp)
+            // On-device LLM inference (Gemma 2B via MediaPipe).
+            // AndroidMain-only because MediaPipe's GenAI tasks ship
+            // separate SDKs per platform — iOS uses CocoaPods.
+            implementation(libs.mediapipe.tasks.genai)
         }
         commonMain.dependencies {
             implementation(libs.compose.runtime)
@@ -119,10 +152,24 @@ android {
         versionName = "1.0"
 
         buildConfigField("String", "GROQ_API_KEY", "\"$groqApiKey\"")
+        buildConfigField("String", "GEMMA_MODEL_ASSET_NAME", "\"$gemmaModelAssetName\"")
     }
     buildFeatures {
         buildConfig = true
     }
+    // Pull the 1.3 GB Gemma .bin from the gitignored /model/ directory
+    // at the project root into Android's assets during packaging.
+    // Keeping the file outside src/ lets us avoid committing it without
+    // sacrificing the standard `assets.open(...)` load path at runtime.
+    sourceSets.getByName("main").assets.srcDirs(rootProject.file("model"))
+    // AAPT compresses all assets by default, which corrupts the memory-
+    // mapped .bin that MediaPipe expects to slurp directly off disk.
+    // `noCompress` tells AAPT to leave *.bin alone.
+    androidResources {
+        noCompress += "bin"
+    }
+    // Gemma's native libs sit in jniLibs inside the tasks-genai AAR and
+    // are already uncompressed; leave the default useLegacyPackaging.
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"

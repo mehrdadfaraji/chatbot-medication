@@ -28,6 +28,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -51,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.chatbot.domain.Message
+import com.example.chatbot.domain.ModelLoadState
 import com.example.chatbot.domain.Role
 
 private val UserBubbleColor = Color(0xFF008080)
@@ -66,11 +68,16 @@ fun ChatScreen(
 ) {
     val messages by viewModel.messages.collectAsStateWithLifecycle()
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val modelLoadState by viewModel.modelLoadState.collectAsStateWithLifecycle()
     var input by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
 
+    val isModelLoading = modelLoadState is ModelLoadState.Loading
     val isStreaming = state is ChatUiState.Loading || state is ChatUiState.Streaming
-    val showTypingIndicator = state is ChatUiState.Loading
+    // Hide the dot indicator while the model warms up — the dedicated
+    // ModelLoadingBanner at the top already owns that signal, and
+    // showing both at once looks redundant.
+    val showTypingIndicator = state is ChatUiState.Loading && !isModelLoading
     // Re-key on the length of the last message's content so the list scrolls
     // as tokens append to the live assistant bubble, not just on new items.
     val lastContentLength = messages.lastOrNull()?.content?.length ?: 0
@@ -96,6 +103,8 @@ fun ChatScreen(
                 .padding(padding)
                 .imePadding(),
         ) {
+            ModelStatusBanner(modelLoadState)
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -129,12 +138,76 @@ fun ChatScreen(
             Composer(
                 value = input,
                 onValueChange = { input = it },
-                canSend = !isStreaming,
+                canSend = !isStreaming && !isModelLoading,
                 onSend = {
                     viewModel.sendMessage(input)
                     input = ""
                 },
             )
+        }
+    }
+}
+
+@Composable
+private fun ModelStatusBanner(state: ModelLoadState) {
+    when (state) {
+        // Ready and NotLoaded render nothing — the chat transcript tells
+        // the whole story. We intentionally also hide the banner while
+        // the model is "NotLoaded" because that just means the user
+        // hasn't sent anything yet; no need to alarm them.
+        ModelLoadState.Ready, ModelLoadState.NotLoaded -> Unit
+
+        ModelLoadState.Loading -> Surface(
+            color = MaterialTheme.colorScheme.primaryContainer,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Loading Gemma 2B…",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                    Text(
+                        text = "Warming up the on-device model. First turn only — subsequent replies are instant.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
+                    )
+                }
+            }
+        }
+
+        is ModelLoadState.Failed -> Surface(
+            color = MaterialTheme.colorScheme.errorContainer,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                Text(
+                    text = "On-device model unavailable",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+                Text(
+                    text = state.message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f),
+                )
+            }
         }
     }
 }

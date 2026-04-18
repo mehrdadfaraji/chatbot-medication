@@ -66,3 +66,11 @@ Thumbs.db
 *.env
 *.env.local
 secrets.properties
+
+# ---------- On-device ML models ----------
+# Gigabyte-sized model files are kept in /model/ at the project root and
+# referenced into each platform's assets at build time. Never commit them.
+/model/
+*.bin
+*.task
+*.litertlm
