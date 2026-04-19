@@ -94,7 +94,16 @@ kotlin {
     ).forEach { iosTarget ->
         iosTarget.binaries.framework {
             baseName = "ComposeApp"
-            isStatic = true
+            // Dynamic (not static) so the framework ships in its own
+            // MachO image with a two-level namespace. This keeps
+            // Compose's bundled Skia isolated from MediaPipe's bundled
+            // Skia inside Pods_iosApp — otherwise both static archives
+            // merge into Chatbot.debug.dylib, the linker picks one
+            // arbitrary copy of every SkCanvas/SkTypeface symbol, and
+            // the first Compose text draw crashes with SIGBUS because
+            // the object layouts don't match across the two Skia
+            // versions. See crash trace in lesson notes for Gemma 2B.
+            isStatic = false
         }
     }
 
