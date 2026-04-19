@@ -1,5 +1,7 @@
 package com.example.chatbot.ui
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -26,6 +28,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
@@ -51,6 +55,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.chatbot.data.AiBackend
 import com.example.chatbot.domain.Message
 import com.example.chatbot.domain.ModelLoadState
 import com.example.chatbot.domain.Role
@@ -59,6 +64,15 @@ private val UserBubbleColor = Color(0xFF008080)
 private val UserBubbleTextColor = Color.White
 private val AssistantBubbleColor = Color(0xFFE5E5EA)
 private val AssistantBubbleTextColor = Color(0xFF1C1C1E)
+
+// Chip palette. "Online" borrows the user-bubble teal so the signal
+// "we're on the happy cloud path" is visually consistent with other
+// positive affordances. "Offline" uses amber — warm, not scary; it's
+// a normal state on airplane mode, not an error.
+private val OnlineChipColor = Color(0xFFDCEEEC)
+private val OnlineChipContent = Color(0xFF00504F)
+private val OfflineChipColor = Color(0xFFFFF3D6)
+private val OfflineChipContent = Color(0xFF7A4F00)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -69,6 +83,7 @@ fun ChatScreen(
     val messages by viewModel.messages.collectAsStateWithLifecycle()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val modelLoadState by viewModel.modelLoadState.collectAsStateWithLifecycle()
+    val activeBackend by viewModel.activeBackend.collectAsStateWithLifecycle()
     var input by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
 
@@ -103,6 +118,8 @@ fun ChatScreen(
                 .padding(padding)
                 .imePadding(),
         ) {
+            BackendStatusChip(activeBackend)
+
             ModelStatusBanner(modelLoadState)
 
             Box(
@@ -145,6 +162,67 @@ fun ChatScreen(
                 },
             )
         }
+    }
+}
+
+/**
+ * Small chip under the app bar showing which backend the next turn
+ * will hit. Drives two animations:
+ *
+ *  - [Crossfade] between the "Online · …" and "Offline · …" text so
+ *    switching isn't a harsh snap. A 200 ms fade is long enough to
+ *    be visible, short enough to feel instant.
+ *  - [animateColorAsState] on container + content colours. The colour
+ *    animates _under_ the crossfade so a mid-transition frame blends
+ *    cleanly instead of flashing the wrong palette.
+ *
+ * Kept intentionally decoupled from connectivity details: the chip
+ * only knows [AiBackend]. That means if we later add a third backend
+ * ("Online · Claude") the only change is here.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BackendStatusChip(backend: AiBackend) {
+    val online = backend is AiBackend.Online
+    val container by animateColorAsState(
+        targetValue = if (online) OnlineChipColor else OfflineChipColor,
+        animationSpec = tween(durationMillis = 220),
+        label = "chip-container",
+    )
+    val content by animateColorAsState(
+        targetValue = if (online) OnlineChipContent else OfflineChipContent,
+        animationSpec = tween(durationMillis = 220),
+        label = "chip-content",
+    )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.Start,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AssistChip(
+            onClick = { /* no-op: informational only */ },
+            label = {
+                Crossfade(
+                    targetState = backend,
+                    animationSpec = tween(durationMillis = 200),
+                    label = "chip-label",
+                ) { current ->
+                    val prefix = if (current is AiBackend.Online) "Online" else "Offline"
+                    Text(
+                        text = "$prefix · ${current.label}",
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            },
+            colors = AssistChipDefaults.assistChipColors(
+                containerColor = container,
+                labelColor = content,
+            ),
+            border = null,
+        )
     }
 }
 

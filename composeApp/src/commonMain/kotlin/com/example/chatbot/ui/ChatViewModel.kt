@@ -2,6 +2,7 @@ package com.example.chatbot.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.chatbot.data.AiBackend
 import com.example.chatbot.data.FakeAiRepository
 import com.example.chatbot.domain.AiRepository
 import com.example.chatbot.domain.Message
@@ -12,9 +13,13 @@ import kotlin.time.Clock
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -62,7 +67,31 @@ class ChatViewModel(
      */
     val modelLoadState: StateFlow<ModelLoadState> =
         MutableStateFlow<ModelLoadState>(ModelLoadState.Ready).asStateFlow(),
+    /**
+     * Which backend the router will hit on the next turn. This is a
+     * plain [Flow] in the constructor so tests can pass `emptyFlow()`
+     * without manufacturing a ConnectivityObserver, and so non-router
+     * callers (the Fake, the raw Groq repo) don't have to fabricate a
+     * dummy StateFlow either. We `stateIn` it here, seeded with
+     * [defaultBackend], so the UI gets a non-null chip value
+     * synchronously on first composition.
+     */
+    activeBackend: Flow<AiBackend> = emptyFlow(),
+    defaultBackend: AiBackend = AiBackend.Online(label = "Online"),
 ) : ViewModel() {
+
+    /**
+     * One-line state collection the chip observes. We use
+     * [SharingStarted.Eagerly] so the Groq/on-device switch decision
+     * is always current — even while the user is idle — and so the
+     * very first recomposition renders the correct label instead of
+     * the seed.
+     */
+    val activeBackend: StateFlow<AiBackend> = activeBackend.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = defaultBackend,
+    )
 
     private val _messages = MutableStateFlow<List<Message>>(emptyList())
     val messages: StateFlow<List<Message>> = _messages.asStateFlow()

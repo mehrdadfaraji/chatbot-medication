@@ -1,8 +1,10 @@
 package com.example.chatbot.di
 
+import com.example.chatbot.data.AiRouter
 import com.example.chatbot.data.FakeAiRepository
 import com.example.chatbot.data.GroqRepository
 import com.example.chatbot.data.OnDeviceRepository
+import com.example.chatbot.data.connectivity.ConnectivityObserver
 import com.example.chatbot.data.createOnDeviceRepository
 import com.example.chatbot.domain.AiRepository
 import com.example.chatbot.domain.ModelLoadState
@@ -30,46 +32,51 @@ internal expect fun groqApiKeyOrNull(): String?
  * Whether the current platform has a working [OnDeviceRepository]
  * implementation wired up (MediaPipe SDK + bundled model).
  *
- * Returning `false` — as iOS does until the Swift bridge lands —
- * routes [provideAiRepository] to the cloud path instead of the stub
- * that would otherwise throw on first message.
+ * Returning `false` routes [provideAiRouter] to an online-only build
+ * of the router (no crash, no stub throw) — useful for a platform
+ * where the .bin hasn't been dropped into `/model/` yet.
  */
 internal expect fun isOnDeviceAvailable(): Boolean
 
 /**
- * Master switch for Lesson 5. Flip to `false` to keep using the cloud
- * (Groq) path even when the on-device SDK is wired up — useful for
- * A/B comparisons, benchmarks, or "is the network the bottleneck?"
- * debugging.
+ * Builds the [AiRouter] the app uses at runtime, wiring in both
+ * backends and live connectivity.
  *
- * Kept as a top-level `const` so the Kotlin compiler can dead-code
- * away the branch we don't pick in release builds.
- */
-private const val PREFER_ON_DEVICE: Boolean = true
-
-/**
- * Returns the repository the app should use at runtime.
+ *  - Online side: [GroqRepository] when a key is configured, else
+ *    [FakeAiRepository]. (Fake exists so a fresh clone still boots.)
+ *  - Offline side: [OnDeviceRepository] when the platform has MediaPipe
+ *    wired up _and_ the `.bin` is bundled. Otherwise `null`, which
+ *    makes the router a simple pass-through to the online side.
+ *  - Connectivity: a single [ConnectivityObserver] instance — created
+ *    at call site (App.kt) so we register exactly one OS listener.
  *
- * Priority order:
- *  1. [OnDeviceRepository] — if the platform has it wired and
- *     [PREFER_ON_DEVICE] is on. Fully offline, private, free.
- *  2. [GroqRepository] — cloud fallback when a `groq.api.key` is
- *     configured. Good for platforms we haven't finished on-device
- *     integration on (e.g. iOS pre-pod-install), or when on-device
- *     gets disabled for a perf test.
- *  3. [FakeAiRepository] — last-resort canned replies so a fresh
- *     clone with no key and no model still boots.
+ * The [onlineLabel] / [offlineLabel] baked into the router are what
+ * the chip renders. We pick them from the actual concrete repo we
+ * built, so "Online · Fake" shows up on a clone without a Groq key —
+ * no pretending.
  */
-fun provideAiRepository(): AiRepository {
-    if (PREFER_ON_DEVICE && isOnDeviceAvailable()) {
-        return createOnDeviceRepository()
-    }
+fun provideAiRouter(connectivity: ConnectivityObserver): AiRouter {
     val key = groqApiKeyOrNull()
-    return if (key.isNullOrBlank()) {
-        FakeAiRepository()
+    val online: AiRepository
+    val onlineLabel: String
+    if (key.isNullOrBlank()) {
+        online = FakeAiRepository()
+        onlineLabel = "Fake"
     } else {
-        GroqRepository.create(apiKey = key)
+        online = GroqRepository.create(apiKey = key)
+        onlineLabel = "Groq"
     }
+
+    val offline: OnDeviceRepository? =
+        if (isOnDeviceAvailable()) createOnDeviceRepository() else null
+
+    return AiRouter(
+        online = online,
+        offline = offline,
+        connectivity = connectivity,
+        onlineLabel = onlineLabel,
+        offlineLabel = "On-device",
+    )
 }
 
 /**
@@ -84,8 +91,12 @@ private val AlwaysReady: StateFlow<ModelLoadState> =
 
 /**
  * Returns the lifecycle of [this] repository's underlying model.
- * For on-device this is the real [OnDeviceRepository.loadState]; for
- * every other implementation it's a constant [ModelLoadState.Ready].
+ *  - For [AiRouter] this is the routed on-device load state.
+ *  - For a raw [OnDeviceRepository] this is its own `loadState`.
+ *  - For any other implementation it's a constant
+ *    [ModelLoadState.Ready].
  */
 val AiRepository.modelLoadStateOrReady: StateFlow<ModelLoadState>
-    get() = (this as? OnDeviceRepository)?.loadState ?: AlwaysReady
+    get() = (this as? AiRouter)?.modelLoadState
+        ?: (this as? OnDeviceRepository)?.loadState
+        ?: AlwaysReady

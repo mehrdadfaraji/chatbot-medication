@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- INTERNET: the Groq Ktor client needs it to reach the API.
+         ACCESS_NETWORK_STATE: ConnectivityObserver uses
+         ConnectivityManager.registerNetworkCallback + getNetworkCapabilities
+         to know when to route to Groq vs on-device Gemma. Both are
+         normal-level permissions (no runtime prompt). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <application
         android:name=".ChatbotApp"
         android:allowBackup="true"
