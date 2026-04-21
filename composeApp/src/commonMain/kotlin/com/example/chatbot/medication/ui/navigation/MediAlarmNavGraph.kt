@@ -13,13 +13,14 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.example.chatbot.medication.data.repository.InMemoryMedicationRepository
 import com.example.chatbot.medication.domain.model.MedicationAlarmPrefill
 import com.example.chatbot.medication.ui.add.AddAlarmScreen
+import com.example.chatbot.medication.ui.add.AddAlarmViewModel
 import com.example.chatbot.medication.ui.ai.AiChatMessage
 import com.example.chatbot.medication.ui.ai.AiInputScreen
 import com.example.chatbot.medication.ui.home.HomeScreen
-import com.example.chatbot.medication.ui.home.SummaryUiModel
-import com.example.chatbot.medication.ui.home.TimelineItemUiModel
+import com.example.chatbot.medication.ui.home.HomeViewModel
 
 /**
  * Top-level nav graph. Renders the current [Screen] from the
@@ -29,20 +30,42 @@ import com.example.chatbot.medication.ui.home.TimelineItemUiModel
  * Wraps each destination in a [rememberSaveableStateHolder]
  * `SaveableStateProvider`, keyed by the screen's discriminator. That
  * preserves per-screen `remember` state (scroll positions, form
- * fields) across back nav — without it, tapping `AddAlarm` → back
- * would reset the home list's scroll position.
+ * fields) across back nav.
  *
- * ### Phase-2 static data
+ * ### ViewModel ownership
  *
- * The AI chat starts with a static greeting and `parsedAlarm` is
- * always `null`; tapping the send arrow appends the user's message
- * but doesn't yet invoke a real parser. Phase 4 replaces that
- * placeholder with a real Groq / on-device call.
+ * Phase 3 wires two ViewModels:
+ *
+ *  - [HomeViewModel] is hoisted to the graph level with a single
+ *    `remember` so its subscription to the repository stays alive
+ *    across back-nav from `AddAlarm`. When the form saves a new
+ *    alarm, the repo's `observeActiveOnDate` flow re-emits and the
+ *    home timeline refreshes automatically — no manual reload hook.
+ *
+ *  - [AddAlarmViewModel] is constructed inside the `AddAlarm` branch
+ *    so every entry into the form gets a fresh instance. The form's
+ *    local field state (`remember { mutableStateOf(...) }`) is
+ *    recreated at the same time, so a save-then-add-another flow
+ *    starts cleanly without any "reset" method.
+ *
+ * The [InMemoryMedicationRepository] itself is instantiated once per
+ * graph composition — both ViewModels share that same instance, which
+ * is what makes "save alarm → home timeline updates" work.
+ *
+ * ### Phase-3 AI seam
+ *
+ * The AI chat still uses static messages and `parsedAlarm = null`;
+ * the `onConfirm` / `onEdit` callbacks hand a prefill off to the
+ * form screen. Phase 4 swaps the static list and `isLoading = false`
+ * for a real parser.
  */
 @Composable
 fun MediAlarmNavGraph() {
     val navController = rememberMediAlarmNavController()
     val saveableStateHolder = rememberSaveableStateHolder()
+
+    val repository = remember { InMemoryMedicationRepository() }
+    val homeViewModel = remember(repository) { HomeViewModel(repository) }
 
     // Phase-2 AI chat state: owned here rather than in the screen so
     // messages survive back-nav from the Parse -> Edit round-trip.
@@ -62,21 +85,29 @@ fun MediAlarmNavGraph() {
     saveableStateHolder.SaveableStateProvider(key = screenKey(current)) {
         when (current) {
             Screen.Home -> HomeScreen(
-                summaryData = SummaryUiModel.preview(),
-                timelineItems = TimelineItemUiModel.previewList(),
+                viewModel = homeViewModel,
                 onAddViaAi = { navController.navigate(Screen.AiInput) },
                 onAddManually = { navController.navigate(Screen.AddAlarm()) },
                 onBottomNav = { route -> handleBottomNav(navController, route) },
             )
 
-            is Screen.AddAlarm -> AddAlarmScreen(
-                prefill = current.prefill,
-                onSave = { _, _, _, _, _, _, _ ->
-                    // Phase 3 hooks the ViewModel in here.
-                    navController.popBackStack()
-                },
-                onBack = { navController.popBackStack() },
-            )
+            is Screen.AddAlarm -> {
+                // Fresh VM per visit — form state and validation errors
+                // should never leak between entries.
+                val addViewModel = remember(repository) { AddAlarmViewModel(repository) }
+                AddAlarmScreen(
+                    viewModel = addViewModel,
+                    prefill = current.prefill,
+                    onSaved = {
+                        // On success go all the way back to Home; this
+                        // handles both "add from home" (popBack = home)
+                        // and "edit parsed alarm from AI" (popBack =
+                        // AI, which we skip to land on Home).
+                        navController.navigateToRoot(Screen.Home)
+                    },
+                    onBack = { navController.popBackStack() },
+                )
+            }
 
             Screen.AiInput -> AiInputScreen(
                 messages = aiMessages,
@@ -85,10 +116,8 @@ fun MediAlarmNavGraph() {
                 onSend = { text ->
                     aiMessages = aiMessages + AiChatMessage(text = text, isUser = true)
                 },
-                onConfirm = { prefill -> savePrefilledAlarm(navController, prefill) },
-                onEdit = { prefill ->
-                    navController.navigate(Screen.AddAlarm(prefill = prefill))
-                },
+                onConfirm = { prefill -> navigateToPrefilledForm(navController, prefill) },
+                onEdit = { prefill -> navigateToPrefilledForm(navController, prefill) },
                 onBack = { navController.popBackStack() },
             )
 
@@ -111,13 +140,17 @@ private fun handleBottomNav(controller: MediAlarmNavController, route: String) {
     controller.navigateToRoot(target)
 }
 
-private fun savePrefilledAlarm(
+/**
+ * Carry a parser-produced [MedicationAlarmPrefill] into the form.
+ * Both "Confirm & Save" and "Edit" take the same path — the form
+ * screen itself handles whether the banner shows an "AI filled this
+ * in" context or a "Review & Save" header based on prefill presence.
+ */
+private fun navigateToPrefilledForm(
     controller: MediAlarmNavController,
-    @Suppress("UNUSED_PARAMETER") prefill: MedicationAlarmPrefill,
+    prefill: MedicationAlarmPrefill,
 ) {
-    // Phase 3: send `prefill` to the repository via a ViewModel. For
-    // now we just return home so the flow is exercisable end-to-end.
-    controller.navigateToRoot(Screen.Home)
+    controller.navigate(Screen.AddAlarm(prefill = prefill))
 }
 
 /** Stable per-screen key so the `SaveableStateProvider` can cache state

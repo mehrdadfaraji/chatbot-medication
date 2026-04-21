@@ -2,62 +2,73 @@ package com.example.chatbot.medication.data.repository
 
 import com.example.chatbot.medication.domain.model.MedicationAlarm
 import com.example.chatbot.medication.domain.repository.MedicationAlarmRepository
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.datetime.LocalDate
 
 /**
  * Ephemeral, process-lifetime implementation of
  * [MedicationAlarmRepository]. Exists so the UI and AI parser can
- * both be built end-to-end in Phase 1/2 without a database, and so
+ * both be built end-to-end before a database is wired in, and so
  * integration tests can run in-process without file I/O.
  *
  * ### Concurrency
  *
- * Guarded by a [Mutex] because multiple coroutines (the list screen
- * collecting, the form's save button, the notification scheduler's
- * nightly refresh) may touch the repo at once. The mutex makes every
- * mutation + read atomic relative to each other — no half-applied
- * updates, no torn iteration.
+ * Backed by a [MutableStateFlow]. Every read/write goes through the
+ * flow's atomic [update] / snapshot semantics — no explicit mutex is
+ * needed because the flow itself serialises updates via CAS. Removing
+ * the mutex also means the mutators no longer actually suspend,
+ * matching the domain-layer comment ("in-memory version doesn't
+ * suspend; we keep the keyword for source stability").
+ *
+ * ### Reactive observation
+ *
+ * [observeAll] is the flow itself; [observeActiveOnDate] is a [map]
+ * over it, so subscribers see a consistent view even as alarms are
+ * added / removed concurrently. The Home ViewModel collects
+ * [observeActiveOnDate] and re-renders on every emission — that's why
+ * saving an alarm from the form automatically refreshes the home
+ * timeline without a manual reload hook.
  *
  * ### Defensive copies
  *
- * [getAll] and [getActiveOnDate] return a new `List` rather than a
- * view over the internal backing store. That way a caller can't
- * mutate the repo state by casting the returned value back to
- * `MutableList`, and a later refactor that switches the internal
- * storage type won't surprise callers.
+ * The flow's value is already an immutable [List], so [getAll] and
+ * [getActiveOnDate] can return it directly. Callers can't mutate the
+ * backing store by casting the result.
  */
 class InMemoryMedicationRepository : MedicationAlarmRepository {
 
-    private val mutex = Mutex()
-    private val alarms = mutableListOf<MedicationAlarm>()
+    private val alarms = MutableStateFlow<List<MedicationAlarm>>(emptyList())
 
-    override suspend fun add(alarm: MedicationAlarm) = mutex.withLock {
-        alarms.add(alarm)
-        Unit
+    override fun observeAll(): Flow<List<MedicationAlarm>> = alarms.asStateFlow()
+
+    override fun observeActiveOnDate(date: LocalDate): Flow<List<MedicationAlarm>> =
+        alarms.map { snapshot ->
+            snapshot.filter { it.isActive && date in it.startDate..it.endDate }
+        }
+
+    override suspend fun add(alarm: MedicationAlarm) {
+        alarms.update { it + alarm }
     }
 
-    override suspend fun delete(id: String) = mutex.withLock {
-        alarms.removeAll { it.id == id }
-        Unit
+    override suspend fun delete(id: String) {
+        alarms.update { list -> list.filterNot { it.id == id } }
     }
 
-    override suspend fun update(alarm: MedicationAlarm) = mutex.withLock {
-        val index = alarms.indexOfFirst { it.id == alarm.id }
-        if (index != -1) alarms[index] = alarm
+    override suspend fun update(alarm: MedicationAlarm) {
+        alarms.update { list ->
+            list.map { existing -> if (existing.id == alarm.id) alarm else existing }
+        }
     }
 
-    override suspend fun getAll(): List<MedicationAlarm> = mutex.withLock {
-        alarms.toList()
-    }
+    override suspend fun getAll(): List<MedicationAlarm> = alarms.value
 
-    override suspend fun getById(id: String): MedicationAlarm? = mutex.withLock {
-        alarms.find { it.id == id }
-    }
+    override suspend fun getById(id: String): MedicationAlarm? =
+        alarms.value.find { it.id == id }
 
     override suspend fun getActiveOnDate(date: LocalDate): List<MedicationAlarm> =
-        mutex.withLock {
-            alarms.filter { it.isActive && date in it.startDate..it.endDate }
-        }
+        alarms.value.filter { it.isActive && date in it.startDate..it.endDate }
 }

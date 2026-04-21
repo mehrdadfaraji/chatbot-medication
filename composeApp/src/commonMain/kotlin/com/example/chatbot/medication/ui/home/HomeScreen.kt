@@ -1,5 +1,6 @@
 package com.example.chatbot.medication.ui.home
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,17 +16,26 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -35,19 +45,46 @@ import com.example.chatbot.medication.ui.theme.MediAlarmColors
 /**
  * Today's view — the app's root screen.
  *
- * Everything above the fold in the mockup: warm greeting, summary card,
- * scrollable timeline, AI input bar, bottom nav. Completely static for
- * Phase 2 — all data comes in as parameters and all interactions are
- * lambdas. Phase 3 will put a ViewModel upstream that produces the
- * [summaryData] / [timelineItems] flows.
+ * Reads its state from a [HomeViewModel] and dispatches on
+ * [HomeUiState]:
+ *  - `Loading` → centered spinner while the repo subscription warms
+ *    up (usually instant for the in-memory impl).
+ *  - `Empty`   → friendly zero-state with "Add via AI" /
+ *    "Add manually" CTAs.
+ *  - `Success` → the full summary + timeline experience.
+ *  - `Error`   → defensive text block (unreachable today; the
+ *    in-memory repo never errors).
+ *
+ * The stateful composable is deliberately thin — rendering logic
+ * lives in [HomeContent] / [EmptyHomeState] so those composables stay
+ * usable in previews and snapshot tests without instantiating a VM.
  */
 @Composable
 fun HomeScreen(
-    summaryData: SummaryUiModel,
-    timelineItems: List<TimelineItemUiModel>,
+    viewModel: HomeViewModel,
     onAddViaAi: () -> Unit,
     onAddManually: () -> Unit,
     onBottomNav: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val uiState by viewModel.uiState.collectAsState()
+    HomeScreenScaffold(
+        uiState = uiState,
+        onAddViaAi = onAddViaAi,
+        onAddManually = onAddManually,
+        onBottomNav = onBottomNav,
+        onMarkTaken = viewModel::markAsTaken,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun HomeScreenScaffold(
+    uiState: HomeUiState,
+    onAddViaAi: () -> Unit,
+    onAddManually: () -> Unit,
+    onBottomNav: (String) -> Unit,
+    onMarkTaken: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -59,14 +96,124 @@ fun HomeScreen(
             )
         },
     ) { padding ->
-        HomeContent(
-            summaryData = summaryData,
-            timelineItems = timelineItems,
-            onAddViaAi = onAddViaAi,
-            onSeeAll = onAddManually,
-            contentPadding = padding,
-            modifier = modifier.fillMaxSize(),
+        when (uiState) {
+            HomeUiState.Loading -> LoadingState(padding = padding, modifier = modifier)
+            HomeUiState.Empty -> EmptyHomeState(
+                padding = padding,
+                onAddViaAi = onAddViaAi,
+                onAddManually = onAddManually,
+                modifier = modifier,
+            )
+            is HomeUiState.Success -> HomeContent(
+                summaryData = uiState.summary,
+                timelineItems = uiState.timelineItems,
+                onAddViaAi = onAddViaAi,
+                onSeeAll = onAddManually,
+                onItemTap = onMarkTaken,
+                contentPadding = padding,
+                modifier = modifier.fillMaxSize(),
+            )
+            is HomeUiState.Error -> ErrorState(
+                message = uiState.message,
+                padding = padding,
+                modifier = modifier,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LoadingState(padding: PaddingValues, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(padding),
+        contentAlignment = Alignment.Center,
+    ) {
+        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+    }
+}
+
+@Composable
+private fun ErrorState(message: String, padding: PaddingValues, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(padding)
+            .padding(40.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.error,
+            textAlign = TextAlign.Center,
         )
+    }
+}
+
+@Composable
+private fun EmptyHomeState(
+    padding: PaddingValues,
+    onAddViaAi: () -> Unit,
+    onAddManually: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(padding)
+            .padding(horizontal = 40.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(text = "\uD83D\uDC8A", fontSize = 48.sp)
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text = "No medications today",
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onBackground,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "Add your first medication alarm — describe it in plain words or fill in the form.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MediAlarmColors.TextTertiary,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(32.dp))
+        Button(
+            onClick = onAddViaAi,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp),
+            shape = RoundedCornerShape(30.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+            ),
+        ) {
+            Text(
+                text = "\u2728  Add via AI",
+                style = MaterialTheme.typography.labelLarge,
+                color = Color.White,
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        OutlinedButton(
+            onClick = onAddManually,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp),
+            shape = RoundedCornerShape(30.dp),
+            border = BorderStroke(1.dp, MediAlarmColors.Border),
+        ) {
+            Text(
+                text = "Add manually",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
     }
 }
 
@@ -76,6 +223,7 @@ private fun HomeContent(
     timelineItems: List<TimelineItemUiModel>,
     onAddViaAi: () -> Unit,
     onSeeAll: () -> Unit,
+    onItemTap: (String) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
@@ -126,6 +274,7 @@ private fun HomeContent(
         ) { index, item ->
             MedicationTimelineItem(
                 item = item,
+                onClick = { onItemTap(item.id) },
                 modifier = Modifier.padding(
                     bottom = if (index < timelineItems.lastIndex) 12.dp else 0.dp,
                 ),

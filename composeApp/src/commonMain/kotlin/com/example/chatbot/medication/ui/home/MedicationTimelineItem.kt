@@ -2,6 +2,7 @@ package com.example.chatbot.medication.ui.home
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +42,7 @@ import com.example.chatbot.medication.ui.theme.MediAlarmColors
 fun MedicationTimelineItem(
     item: TimelineItemUiModel,
     modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
 ) {
     val cardColor = when (item.status) {
         TimelineStatus.NEXT -> MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
@@ -69,7 +71,18 @@ fun MedicationTimelineItem(
         TimelineDot(status = item.status)
 
         Card(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .let { base ->
+                    // Only doses that aren't TAKEN react to taps — once
+                    // marked, re-tapping should be a no-op so the user
+                    // can't accidentally bounce the state.
+                    if (onClick != null && item.status != TimelineStatus.TAKEN) {
+                        base.clickable(onClick = onClick)
+                    } else {
+                        base
+                    }
+                },
             shape = RoundedCornerShape(12.dp),
             colors = CardDefaults.cardColors(containerColor = cardColor),
             border = BorderStroke(1.dp, borderColor),

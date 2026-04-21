@@ -66,6 +66,16 @@ private fun shortMonthName(month: Month): String = when (month) {
 fun todayDate(): LocalDate =
     Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
 
+/**
+ * Current wall-clock time in the device's default timezone, matched
+ * to [todayDate] so `doseStatus(alarmTime, currentTime(), todayDate(), …)`
+ * compares apples to apples. Same caveat as [todayDate]: this changes
+ * continuously — don't call it in composition without a re-trigger.
+ */
+@OptIn(ExperimentalTime::class)
+fun currentTime(): LocalTime =
+    Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).time
+
 /** Convenience: add [days] to a date without allocating a [DatePeriod]
  *  at every call site. */
 fun LocalDate.plusDays(days: Int): LocalDate = this.plus(DatePeriod(days = days))

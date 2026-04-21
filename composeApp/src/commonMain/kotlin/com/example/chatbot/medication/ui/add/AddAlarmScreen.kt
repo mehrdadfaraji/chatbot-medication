@@ -1,31 +1,43 @@
 package com.example.chatbot.medication.ui.add
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.chatbot.medication.domain.MedicationScheduler
 import com.example.chatbot.medication.domain.model.Frequency
 import com.example.chatbot.medication.domain.model.MedicationAlarmPrefill
+import com.example.chatbot.medication.domain.validation.ValidationError
 import com.example.chatbot.medication.ui.components.AiBanner
 import com.example.chatbot.medication.ui.components.BackHeader
 import com.example.chatbot.medication.ui.components.FormField
@@ -33,8 +45,7 @@ import com.example.chatbot.medication.ui.components.FormSection
 import com.example.chatbot.medication.ui.format.formatDate
 import com.example.chatbot.medication.ui.format.plusDays
 import com.example.chatbot.medication.ui.format.todayDate
-import kotlinx.datetime.LocalDate
-import kotlinx.datetime.LocalTime
+import com.example.chatbot.medication.ui.theme.MediAlarmColors
 
 /**
  * Input form for creating (or editing, if [prefill] is supplied) a
@@ -42,46 +53,43 @@ import kotlinx.datetime.LocalTime
  *
  * ### State ownership
  *
- * Every editable field is local `remember { mutableStateOf(...) }`
- * state inside this composable. That means:
- *  - Phase 2 can render, interact, and exercise the whole form without
- *    any ViewModel at all,
- *  - when Phase 3 arrives, the ViewModel only needs to take over the
- *    [onSave] lambda and feed in [prefill] — the form itself doesn't
- *    need to change.
+ * Form fields are still local `remember { mutableStateOf(...) }`
+ * state — the composable continues to "own" the user's edits while
+ * they're in flight. The [viewModel] only takes over at two seams:
+ *  - the Save button's click delegates to [AddAlarmViewModel.save],
+ *  - the composable observes [AddAlarmViewModel.uiState] so it can
+ *    show a validation banner, show a spinner during persistence,
+ *    and fire [onSaved] once the VM reports success.
  *
- * ### Save callback signature
+ * This split keeps the form's text-field recompositions out of the
+ * VM (it would thrash the save button's click handler for no reason)
+ * while still routing the one-way "save" signal through a single
+ * coordinator.
  *
- * [onSave] takes the raw values, not a constructed [MedicationAlarm],
- * because that construction (generating an id, defaulting `isActive`,
- * computing course length) is the ViewModel's job — not a UI concern.
+ * ### Phase-2 carry-overs
  *
- * ### What's NOT implemented yet
- *
- *  - Time picker dialog — `onAdd` on [TimeChipRow] currently no-ops.
- *    The `remember`ed time list can still be seeded from the frequency
- *    default or any pre-filled values; adding a custom time comes in
- *    Phase 3 with the time picker composable.
- *  - Date picker dialog — similar story; start/end fields are
- *    read-only and show the defaulted values.
- *  - Client-side validation — [MedicationValidator] exists and will
- *    be wired in in Phase 3 so the UI can flag broken fields.
+ *  - The time picker / date picker dialogs are still TODO — `onAdd`
+ *    on the time-chip row and the date fields remain read-only.
+ *    Validation correctly flags "at least one time required" if the
+ *    user picks `CUSTOM` and doesn't seed any times, so the form is
+ *    still safe to save.
  */
 @Composable
 fun AddAlarmScreen(
+    viewModel: AddAlarmViewModel,
     prefill: MedicationAlarmPrefill?,
-    onSave: (
-        name: String,
-        dosage: String,
-        frequency: Frequency,
-        times: List<LocalTime>,
-        startDate: LocalDate,
-        endDate: LocalDate,
-        notes: String,
-    ) -> Unit,
+    onSaved: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val uiState by viewModel.uiState.collectAsState()
+
+    // One-way nav signal: when the VM reports Saved, pop back home.
+    // Keyed on the state so we only fire once per transition.
+    LaunchedEffect(uiState) {
+        if (uiState is AddAlarmUiState.Saved) onSaved()
+    }
+
     val today = remember { todayDate() }
 
     var name by remember { mutableStateOf(prefill?.name ?: "") }
@@ -97,27 +105,49 @@ fun AddAlarmScreen(
     var endDate by remember { mutableStateOf(prefill?.endDate ?: today.plusDays(7)) }
     var notes by remember { mutableStateOf(prefill?.notes ?: "") }
 
+    val isSaving = uiState is AddAlarmUiState.Saving
+    val validationErrors = (uiState as? AddAlarmUiState.ValidationError)?.errors.orEmpty()
+    val genericError = (uiState as? AddAlarmUiState.Error)?.message
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             Box(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
                 Button(
                     onClick = {
-                        onSave(name, dosage, frequency, times, startDate, endDate, notes)
+                        viewModel.save(
+                            name = name,
+                            dosage = dosage,
+                            frequency = frequency,
+                            times = times,
+                            startDate = startDate,
+                            endDate = endDate,
+                            notes = notes,
+                        )
                     },
+                    enabled = !isSaving,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp),
                     shape = RoundedCornerShape(30.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
+                        disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
                     ),
                 ) {
-                    Text(
-                        text = "Save Medication Alarm",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = Color.White,
-                    )
+                    if (isSaving) {
+                        CircularProgressIndicator(
+                            color = Color.White,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    } else {
+                        Text(
+                            text = "Save Medication Alarm",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White,
+                        )
+                    }
                 }
             }
         },
@@ -140,11 +170,22 @@ fun AddAlarmScreen(
                 item { AiBanner(originalText = prefill.originalText) }
             }
 
+            if (validationErrors.isNotEmpty()) {
+                item { ValidationErrorBanner(errors = validationErrors) }
+            }
+
+            if (genericError != null) {
+                item { GenericErrorBanner(message = genericError) }
+            }
+
             item {
                 FormField(
                     label = "MEDICATION NAME",
                     value = name,
-                    onValueChange = { name = it },
+                    onValueChange = {
+                        name = it
+                        viewModel.clearError()
+                    },
                     placeholder = "e.g. Amoxicillin",
                 )
             }
@@ -155,7 +196,10 @@ fun AddAlarmScreen(
                         FormField(
                             label = "DOSAGE",
                             value = dosage,
-                            onValueChange = { dosage = it },
+                            onValueChange = {
+                                dosage = it
+                                viewModel.clearError()
+                            },
                             placeholder = "e.g. 500mg",
                         )
                     }
@@ -179,6 +223,7 @@ fun AddAlarmScreen(
                             if (picked != Frequency.CUSTOM) {
                                 times = MedicationScheduler.defaultTimesFor(picked)
                             }
+                            viewModel.clearError()
                         },
                     )
                 }
@@ -188,8 +233,11 @@ fun AddAlarmScreen(
                 FormSection(label = "ALARM TIMES") {
                     TimeChipRow(
                         times = times,
-                        onRemove = { removed -> times = times - removed },
-                        onAdd = { /* Phase 3: open time picker */ },
+                        onRemove = { removed ->
+                            times = times - removed
+                            viewModel.clearError()
+                        },
+                        onAdd = { /* Time picker comes in a later phase. */ },
                     )
                 }
             }
@@ -228,5 +276,60 @@ fun AddAlarmScreen(
                 Spacer(Modifier.height(20.dp))
             }
         }
+    }
+}
+
+/**
+ * Inline banner listing every [ValidationError] the VM reported.
+ *
+ * Per-field underlines would be a nicer UX but require threading an
+ * `errorMessage` parameter through every [FormField] — a follow-up
+ * polish pass. The banner renders all violations at once so the user
+ * doesn't play whack-a-mole, which is what the validator's
+ * "collect-all-errors" contract was designed for.
+ */
+@Composable
+private fun ValidationErrorBanner(errors: List<ValidationError>) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(MediAlarmColors.AccentPale)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(text = "\u26A0\uFE0F", fontSize = 16.sp)
+            Spacer(Modifier.size(8.dp))
+            Text(
+                text = "Please fix the following:",
+                style = MaterialTheme.typography.labelLarge,
+                color = MediAlarmColors.Accent,
+            )
+        }
+        errors.forEach { err ->
+            Text(
+                text = "\u2022 ${err.message}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MediAlarmColors.TextSecondary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun GenericErrorBanner(message: String) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(MediAlarmColors.AccentPale)
+            .padding(14.dp),
+    ) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MediAlarmColors.Accent,
+        )
     }
 }
