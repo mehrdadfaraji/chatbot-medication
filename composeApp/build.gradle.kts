@@ -8,6 +8,7 @@ plugins {
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
     alias(libs.plugins.kotlinSerialization)
+    alias(libs.plugins.sqldelight)
 }
 
 // -----------------------------------------------------------------------------
@@ -116,6 +117,10 @@ kotlin {
             // AndroidMain-only because MediaPipe's GenAI tasks ship
             // separate SDKs per platform — iOS uses CocoaPods.
             implementation(libs.mediapipe.tasks.genai)
+            // SQLDelight's JVM/Android driver — wraps AOSP SQLite so
+            // the generated queries talk to the app's private
+            // `medialarm.db` file under `/data/data/.../databases/`.
+            implementation(libs.sqldelight.android.driver)
         }
         commonMain.dependencies {
             implementation(libs.compose.runtime)
@@ -132,6 +137,13 @@ kotlin {
             implementation(libs.ktor.client.contentNegotiation)
             implementation(libs.ktor.client.logging)
             implementation(libs.ktor.serialization.kotlinxJson)
+            // SQLDelight runtime + its Flow adapter. The adapter is
+            // what lets `selectAll().asFlow().mapToList(...)` emit a
+            // fresh list on every database mutation — the glue that
+            // keeps the Home / Schedule screens reactive after the
+            // in-memory repos go away.
+            implementation(libs.sqldelight.runtime)
+            implementation(libs.sqldelight.coroutines)
         }
         iosMain {
             // Wire the generated Secrets.kt into the iOS source set.
@@ -140,6 +152,10 @@ kotlin {
             kotlin.srcDir(generateIosSecrets)
             dependencies {
                 implementation(libs.ktor.client.darwin)
+                // SQLDelight's native driver uses the Objective-C
+                // SQLite.framework that ships with iOS — no extra
+                // Pod needed.
+                implementation(libs.sqldelight.native.driver)
             }
         }
         commonTest.dependencies {
@@ -160,6 +176,26 @@ compose.resources {
     publicResClass = true
     packageOfResClass = "com.example.chatbot.generated.resources"
     generateResClass = auto
+}
+
+// -----------------------------------------------------------------------------
+// SQLDelight: generates a type-safe Kotlin query API from the .sq files under
+// `composeApp/src/commonMain/sqldelight/com/example/chatbot/medication/db/`.
+// The generated class `MediAlarmDatabase` lives in [packageName] below and is
+// the single handle every repository opens queries through.
+//
+// Why this package? It mirrors the rest of the feature — domain models live in
+// `medication.domain`, repositories in `medication.data`, so the DB goes in
+// `medication.db`. Keeping the schema co-located with the feature means a
+// future "spin the medication feature out into its own module" refactor is a
+// folder move, not a cross-module rename.
+// -----------------------------------------------------------------------------
+sqldelight {
+    databases {
+        create("MediAlarmDatabase") {
+            packageName.set("com.example.chatbot.medication.db")
+        }
+    }
 }
 
 android {

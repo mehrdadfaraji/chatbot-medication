@@ -1,0 +1,50 @@
+-- SQLDelight source for the appointment table + queries.
+--
+-- Same storage conventions as MedicationAlarm.sq:
+--
+--   * `date` is ISO-8601 TEXT (`YYYY-MM-DD`), `time` is 24-hour
+--     TEXT (`HH:MM`). Both encodings sort lexicographically, which
+--     matches chronological order — no adapter or ORDER-BY gymnastics
+--     required.
+--
+--   * `reminderMinutesBefore` is INTEGER (surfaced as Kotlin `Long`
+--     by SQLDelight). Int-range values only; the repo downcasts on
+--     read.
+--
+-- Unlike medications there's no `isActive` column — deleting an
+-- appointment is a genuine removal. If soft-delete becomes useful
+-- later (a visit history view), add a flag column and a migration
+-- file in the `migrations/` sibling folder.
+
+CREATE TABLE AppointmentEntity (
+    id                    TEXT    NOT NULL PRIMARY KEY,
+    type                  TEXT    NOT NULL,
+    title                 TEXT    NOT NULL,
+    date                  TEXT    NOT NULL,
+    time                  TEXT    NOT NULL,
+    location              TEXT    NOT NULL DEFAULT '',
+    provider              TEXT    NOT NULL DEFAULT '',
+    notes                 TEXT    NOT NULL DEFAULT '',
+    reminderMinutesBefore INTEGER NOT NULL DEFAULT 30
+);
+
+insertAppointment:
+INSERT INTO AppointmentEntity(id, type, title, date, time, location, provider, notes, reminderMinutesBefore)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+deleteAppointment:
+DELETE FROM AppointmentEntity WHERE id = ?;
+
+updateAppointment:
+UPDATE AppointmentEntity
+SET type = ?, title = ?, date = ?, time = ?, location = ?, provider = ?, notes = ?, reminderMinutesBefore = ?
+WHERE id = ?;
+
+selectAll:
+SELECT * FROM AppointmentEntity;
+
+selectById:
+SELECT * FROM AppointmentEntity WHERE id = ?;
+
+selectOnDate:
+SELECT * FROM AppointmentEntity WHERE date = :date;

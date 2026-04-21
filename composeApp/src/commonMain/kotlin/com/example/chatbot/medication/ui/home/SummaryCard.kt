@@ -34,6 +34,7 @@ fun SummaryCard(
     totalCount: Int,
     nextDoseTime: String?,
     remainingCount: Int,
+    appointmentCount: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -62,7 +63,11 @@ fun SummaryCard(
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "$takenCount of $totalCount taken \u2713",
+                text = if (totalCount == 0 && appointmentCount > 0) {
+                    "$appointmentCount appointment${if (appointmentCount == 1) "" else "s"} today"
+                } else {
+                    "$takenCount of $totalCount taken \u2713"
+                },
                 style = MaterialTheme.typography.headlineMedium,
                 color = Color.White,
             )
@@ -71,7 +76,15 @@ fun SummaryCard(
                 if (nextDoseTime != null) {
                     SummaryPill(label = "Next", value = nextDoseTime)
                 }
-                SummaryPill(label = "$remainingCount", value = "remaining")
+                if (totalCount > 0) {
+                    SummaryPill(label = "$remainingCount", value = "remaining")
+                }
+                if (appointmentCount > 0 && totalCount > 0) {
+                    SummaryPill(
+                        label = "$appointmentCount",
+                        value = "appt${if (appointmentCount == 1) "" else "s"}",
+                    )
+                }
             }
         }
     }

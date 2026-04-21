@@ -2,6 +2,7 @@ package com.example.chatbot.medication.ui.home
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,6 +65,8 @@ fun HomeScreen(
     viewModel: HomeViewModel,
     onAddViaAi: () -> Unit,
     onAddManually: () -> Unit,
+    onSeeAllSchedule: () -> Unit,
+    onOpenSettings: () -> Unit,
     onBottomNav: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -72,6 +75,8 @@ fun HomeScreen(
         uiState = uiState,
         onAddViaAi = onAddViaAi,
         onAddManually = onAddManually,
+        onSeeAllSchedule = onSeeAllSchedule,
+        onOpenSettings = onOpenSettings,
         onBottomNav = onBottomNav,
         onMarkTaken = viewModel::markAsTaken,
         modifier = modifier,
@@ -83,6 +88,8 @@ private fun HomeScreenScaffold(
     uiState: HomeUiState,
     onAddViaAi: () -> Unit,
     onAddManually: () -> Unit,
+    onSeeAllSchedule: () -> Unit,
+    onOpenSettings: () -> Unit,
     onBottomNav: (String) -> Unit,
     onMarkTaken: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -106,10 +113,11 @@ private fun HomeScreenScaffold(
             )
             is HomeUiState.Success -> HomeContent(
                 summaryData = uiState.summary,
-                timelineItems = uiState.timelineItems,
+                scheduleItems = uiState.scheduleItems,
                 onAddViaAi = onAddViaAi,
-                onSeeAll = onAddManually,
-                onItemTap = onMarkTaken,
+                onSeeAll = onSeeAllSchedule,
+                onOpenSettings = onOpenSettings,
+                onMarkTaken = onMarkTaken,
                 contentPadding = padding,
                 modifier = modifier.fillMaxSize(),
             )
@@ -167,17 +175,17 @@ private fun EmptyHomeState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text(text = "\uD83D\uDC8A", fontSize = 48.sp)
+        Text(text = "\uD83D\uDCC5", fontSize = 48.sp)
         Spacer(Modifier.height(16.dp))
         Text(
-            text = "No medications today",
+            text = "Nothing scheduled today",
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onBackground,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "Add your first medication alarm — describe it in plain words or fill in the form.",
+            text = "Add a medication alarm or an appointment — describe it in plain words, or fill in the form.",
             style = MaterialTheme.typography.bodyMedium,
             color = MediAlarmColors.TextTertiary,
             textAlign = TextAlign.Center,
@@ -220,10 +228,11 @@ private fun EmptyHomeState(
 @Composable
 private fun HomeContent(
     summaryData: SummaryUiModel,
-    timelineItems: List<TimelineItemUiModel>,
+    scheduleItems: List<ScheduleItem>,
     onAddViaAi: () -> Unit,
     onSeeAll: () -> Unit,
-    onItemTap: (String) -> Unit,
+    onOpenSettings: () -> Unit,
+    onMarkTaken: (String) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
@@ -234,7 +243,10 @@ private fun HomeContent(
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         item {
-            HomeHeader(modifier = Modifier.padding(top = 16.dp, bottom = 20.dp))
+            HomeHeader(
+                onOpenSettings = onOpenSettings,
+                modifier = Modifier.padding(top = 16.dp, bottom = 20.dp),
+            )
         }
 
         item {
@@ -243,6 +255,7 @@ private fun HomeContent(
                 totalCount = summaryData.totalCount,
                 nextDoseTime = summaryData.nextDoseTime,
                 remainingCount = summaryData.remainingCount,
+                appointmentCount = summaryData.appointmentCount,
             )
             Spacer(Modifier.height(24.dp))
         }
@@ -269,16 +282,22 @@ private fun HomeContent(
         }
 
         itemsIndexed(
-            items = timelineItems,
+            items = scheduleItems,
             key = { _, item -> item.id },
         ) { index, item ->
-            MedicationTimelineItem(
-                item = item,
-                onClick = { onItemTap(item.id) },
-                modifier = Modifier.padding(
-                    bottom = if (index < timelineItems.lastIndex) 12.dp else 0.dp,
-                ),
-            )
+            val bottomPad = if (index < scheduleItems.lastIndex) 12.dp else 0.dp
+            when (item) {
+                is ScheduleItem.MedicationItem -> MedicationTimelineItem(
+                    item = item,
+                    onClick = { onMarkTaken(item.id) },
+                    modifier = Modifier.padding(bottom = bottomPad),
+                )
+                is ScheduleItem.AppointmentItem -> AppointmentTimelineItem(
+                    item = item,
+                    onClick = null,
+                    modifier = Modifier.padding(bottom = bottomPad),
+                )
+            }
         }
 
         item {
@@ -293,7 +312,10 @@ private fun HomeContent(
 }
 
 @Composable
-private fun HomeHeader(modifier: Modifier = Modifier) {
+private fun HomeHeader(
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -313,20 +335,25 @@ private fun HomeHeader(modifier: Modifier = Modifier) {
                             color = MaterialTheme.colorScheme.primary,
                             fontStyle = FontStyle.Italic,
                         ),
-                    ) { append("medications") }
+                    ) { append("schedule") }
                     append("\nfor today")
                 },
                 style = MaterialTheme.typography.headlineLarge,
             )
         }
+        // Settings gear — took over from the bottom-nav Settings
+        // slot when trackers moved in. Kept visually quiet (pale
+        // surface, no shadow) so it doesn't compete with the AI
+        // input bar for the primary CTA.
         Box(
             modifier = Modifier
                 .size(42.dp)
                 .clip(CircleShape)
-                .background(MediAlarmColors.PrimaryPale),
+                .background(MediAlarmColors.PrimaryPale)
+                .clickable(onClick = onOpenSettings),
             contentAlignment = Alignment.Center,
         ) {
-            Text("\uD83D\uDC64", fontSize = 18.sp)
+            Text("\u2699\uFE0F", fontSize = 18.sp)
         }
     }
 }

@@ -1,0 +1,42 @@
+-- Sleep log. Both `duration` and `quality` are stored as Kotlin enum
+-- names (e.g. "SEVEN_TO_EIGHT", "GOOD") — same pattern as the other
+-- tracker tables. Unknown values throw in `.valueOf` which is the
+-- right outcome for a hand-edited corrupt row.
+--
+-- A sleep entry logged "this morning for last night" still stamps
+-- `loggedAt` at the moment the user recorded it, not the bedtime;
+-- that means a 7am record of last night's sleep shows up under
+-- "Today" in the Tracker tab. If we later want bedtime-based
+-- bucketing ("last night's sleep" vs "this morning's nap"), add a
+-- second column rather than overload `loggedAt`.
+--
+-- See PainEntry.sq for the `logDate` rationale.
+
+CREATE TABLE SleepEntryEntity (
+    id       TEXT NOT NULL PRIMARY KEY,
+    duration TEXT NOT NULL,
+    quality  TEXT NOT NULL,
+    notes    TEXT NOT NULL DEFAULT '',
+    loggedAt TEXT NOT NULL,
+    logDate  TEXT NOT NULL
+);
+
+insertSleep:
+INSERT INTO SleepEntryEntity(id, duration, quality, notes, loggedAt, logDate)
+VALUES (?, ?, ?, ?, ?, ?);
+
+updateSleep:
+UPDATE SleepEntryEntity
+SET duration = ?, quality = ?, notes = ?, loggedAt = ?, logDate = ?
+WHERE id = ?;
+
+deleteSleep:
+DELETE FROM SleepEntryEntity WHERE id = ?;
+
+selectSleepById:
+SELECT * FROM SleepEntryEntity WHERE id = ?;
+
+selectSleepOnDate:
+SELECT * FROM SleepEntryEntity
+WHERE logDate = :date
+ORDER BY loggedAt DESC;

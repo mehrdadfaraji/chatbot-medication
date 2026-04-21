@@ -1,0 +1,46 @@
+-- Activity (run / walk / both) log.
+--
+-- Two numeric columns that deserve a note:
+--   * `distanceKm` is REAL (Kotlin Double). We store km, not metres,
+--     because every caller — AI parser, form field, log row — works
+--     in km. Storing metres would mean three round-trips per display
+--     for zero precision gain.
+--   * `durationMinutes` is INTEGER. Seconds felt over-precise for a
+--     user-logged field; everyone rounds to minutes when self-
+--     reporting a walk.
+--   * `sessions` is INTEGER, defaults to 1 — matches the domain
+--     default and the AI parser's fallback for prompts without an
+--     explicit count.
+--
+-- See PainEntry.sq for the `logDate` rationale.
+
+CREATE TABLE ActivityEntryEntity (
+    id              TEXT    NOT NULL PRIMARY KEY,
+    kind            TEXT    NOT NULL,
+    distanceKm      REAL    NOT NULL,
+    durationMinutes INTEGER NOT NULL,
+    sessions        INTEGER NOT NULL DEFAULT 1,
+    notes           TEXT    NOT NULL DEFAULT '',
+    loggedAt        TEXT    NOT NULL,
+    logDate         TEXT    NOT NULL
+);
+
+insertActivity:
+INSERT INTO ActivityEntryEntity(id, kind, distanceKm, durationMinutes, sessions, notes, loggedAt, logDate)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+updateActivity:
+UPDATE ActivityEntryEntity
+SET kind = ?, distanceKm = ?, durationMinutes = ?, sessions = ?, notes = ?, loggedAt = ?, logDate = ?
+WHERE id = ?;
+
+deleteActivity:
+DELETE FROM ActivityEntryEntity WHERE id = ?;
+
+selectActivityById:
+SELECT * FROM ActivityEntryEntity WHERE id = ?;
+
+selectActivityOnDate:
+SELECT * FROM ActivityEntryEntity
+WHERE logDate = :date
+ORDER BY loggedAt DESC;

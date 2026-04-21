@@ -1,0 +1,57 @@
+-- SQLDelight source for the pain-log table + queries.
+--
+-- Trackers are logs (a record of "what happened") rather than
+-- reminders (a prescription of "what should happen"). So unlike
+-- MedicationAlarmEntity / AppointmentEntity, the primary index is the
+-- timestamp column `loggedAt`, not a start/end window.
+--
+-- Storage conventions:
+--   * `loggedAt` is an ISO-8601 Instant as TEXT (`"2026-04-21T14:32:08Z"`).
+--     UTC by construction — Kotlin's `Instant.toString()` always
+--     serialises with the 'Z' zulu suffix.
+--   * `logDate` is a denormalised YYYY-MM-DD string computed in the
+--     user's local timezone at capture. Stored **separately** from
+--     `loggedAt` because SQLite's `date(loggedAt)` scalar interprets
+--     the stored Instant as UTC — a 11pm-local log in UTC-5 would
+--     bucket into the wrong calendar day. Pre-computing the local
+--     date in Kotlin and comparing strings in `selectPainOnDate`
+--     avoids the whole timezone-in-SQLite problem.
+--   * `intensity` is INTEGER (surfaced as Long to Kotlin) and
+--     narrowed back to Int in the mapper. Values are expected in
+--     1..10; the parser clamps and the validator will too (eventually).
+--   * `type` uses the Kotlin enum name; unknown values throw in
+--     `PainType.valueOf` which is the right outcome for corrupt rows.
+
+CREATE TABLE PainEntryEntity (
+    id        TEXT    NOT NULL PRIMARY KEY,
+    location  TEXT    NOT NULL,
+    type      TEXT    NOT NULL,
+    intensity INTEGER NOT NULL,
+    notes     TEXT    NOT NULL DEFAULT '',
+    loggedAt  TEXT    NOT NULL,
+    logDate   TEXT    NOT NULL
+);
+
+insertPain:
+INSERT INTO PainEntryEntity(id, location, type, intensity, notes, loggedAt, logDate)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+updatePain:
+UPDATE PainEntryEntity
+SET location = ?, type = ?, intensity = ?, notes = ?, loggedAt = ?, logDate = ?
+WHERE id = ?;
+
+deletePain:
+DELETE FROM PainEntryEntity WHERE id = ?;
+
+selectPainById:
+SELECT * FROM PainEntryEntity WHERE id = ?;
+
+-- Returns entries logged on the given local calendar day, newest
+-- first so the Tracker tab reads like a diary. `logDate` is the
+-- pre-computed local YYYY-MM-DD; see the table comment above for
+-- why we don't use `date(loggedAt)` here.
+selectPainOnDate:
+SELECT * FROM PainEntryEntity
+WHERE logDate = :date
+ORDER BY loggedAt DESC;

@@ -28,56 +28,47 @@ import androidx.compose.ui.unit.sp
 import com.example.chatbot.medication.ui.theme.MediAlarmColors
 
 /**
- * Single row in the Home screen's "Schedule" timeline.
+ * Single medication row in the Home timeline.
  *
  * Layout: a circular timeline dot on the left (whose glyph depends on
- * the [TimelineStatus]) and a rounded card on the right with the
- * medication name, time, dose + course progress, and a small status
- * badge. The `NEXT` variant highlights the whole card — primary-tinted
+ * the [ScheduleStatus]) and a rounded card on the right with the
+ * medication name, time, dose + course progress, and a status badge.
+ * The `NEXT` variant highlights the whole card — primary-tinted
  * background, primary-coloured border, primary-coloured text — so the
  * dose the user should take soonest is visually obvious even without
  * reading the labels.
+ *
+ * Only NEXT/LATER/MISSED rows react to taps (DONE is terminal — you
+ * can't un-take a dose from this surface).
  */
 @Composable
 fun MedicationTimelineItem(
-    item: TimelineItemUiModel,
+    item: ScheduleItem.MedicationItem,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
 ) {
-    val cardColor = when (item.status) {
-        TimelineStatus.NEXT -> MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
-        else -> MaterialTheme.colorScheme.surface
-    }
-    val borderColor = when (item.status) {
-        TimelineStatus.NEXT -> MaterialTheme.colorScheme.primary
-        else -> MediAlarmColors.Border
-    }
-    val nameColor = if (item.status == TimelineStatus.NEXT) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.onSurface
-    }
-    val timeColor = if (item.status == TimelineStatus.NEXT) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MediAlarmColors.TextTertiary
-    }
+    val isNext = item.status == ScheduleStatus.NEXT
+    val cardColor = if (isNext) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+        else MaterialTheme.colorScheme.surface
+    val borderColor = if (isNext) MaterialTheme.colorScheme.primary
+        else MediAlarmColors.Border
+    val nameColor = if (isNext) MaterialTheme.colorScheme.primary
+        else MaterialTheme.colorScheme.onSurface
+    val timeColor = if (isNext) MaterialTheme.colorScheme.primary
+        else MediAlarmColors.TextTertiary
 
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        TimelineDot(status = item.status)
+        MedicationTimelineDot(status = item.status)
 
         Card(
             modifier = Modifier
                 .weight(1f)
                 .let { base ->
-                    // Only doses that aren't TAKEN react to taps — once
-                    // marked, re-tapping should be a no-op so the user
-                    // can't accidentally bounce the state.
-                    if (onClick != null && item.status != TimelineStatus.TAKEN) {
+                    if (onClick != null && item.status != ScheduleStatus.DONE) {
                         base.clickable(onClick = onClick)
                     } else {
                         base
@@ -88,6 +79,12 @@ fun MedicationTimelineItem(
             border = BorderStroke(1.dp, borderColor),
         ) {
             Column(modifier = Modifier.padding(12.dp)) {
+                TypeChip(
+                    label = "\uD83D\uDC8A Medication",
+                    tintColor = MaterialTheme.colorScheme.primary,
+                    tintPale = MediAlarmColors.PrimaryPale,
+                )
+                Spacer(Modifier.height(6.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -111,31 +108,31 @@ fun MedicationTimelineItem(
                     color = MediAlarmColors.TextSecondary,
                 )
                 Spacer(Modifier.height(6.dp))
-                StatusBadge(status = item.status)
+                StatusBadge(status = item.status, isAppointment = false)
             }
         }
     }
 }
 
 @Composable
-private fun TimelineDot(status: TimelineStatus) {
+private fun MedicationTimelineDot(status: ScheduleStatus) {
     val bg = when (status) {
-        TimelineStatus.TAKEN -> MediAlarmColors.PrimaryPale
-        TimelineStatus.NEXT -> MaterialTheme.colorScheme.primary
-        TimelineStatus.MISSED -> MediAlarmColors.AccentPale
-        TimelineStatus.LATER -> MediAlarmColors.Surface2
+        ScheduleStatus.DONE -> MediAlarmColors.PrimaryPale
+        ScheduleStatus.NEXT -> MaterialTheme.colorScheme.primary
+        ScheduleStatus.MISSED -> MediAlarmColors.AccentPale
+        ScheduleStatus.LATER -> MediAlarmColors.Surface2
     }
     val glyph = when (status) {
-        TimelineStatus.TAKEN -> "\u2713" // check
-        TimelineStatus.NEXT -> "\uD83D\uDC8A" // pill
-        TimelineStatus.MISSED -> "!"
-        TimelineStatus.LATER -> "\u25CB" // hollow circle
+        ScheduleStatus.DONE -> "\u2713"
+        ScheduleStatus.NEXT -> "\uD83D\uDC8A"
+        ScheduleStatus.MISSED -> "!"
+        ScheduleStatus.LATER -> "\u25CB"
     }
     val glyphColor = when (status) {
-        TimelineStatus.TAKEN -> MediAlarmColors.Primary
-        TimelineStatus.NEXT -> Color.White
-        TimelineStatus.MISSED -> MediAlarmColors.Accent
-        TimelineStatus.LATER -> MediAlarmColors.TextTertiary
+        ScheduleStatus.DONE -> MediAlarmColors.Primary
+        ScheduleStatus.NEXT -> Color.White
+        ScheduleStatus.MISSED -> MediAlarmColors.Accent
+        ScheduleStatus.LATER -> MediAlarmColors.TextTertiary
     }
     Box(
         modifier = Modifier
@@ -148,32 +145,61 @@ private fun TimelineDot(status: TimelineStatus) {
     }
 }
 
+/**
+ * Small pill badge — "Medication" or "Appointment" — at the top of
+ * each timeline card so the user can tell the row type at a glance
+ * even before reading title/name. The colour comes from the row type,
+ * not the status.
+ */
 @Composable
-private fun StatusBadge(status: TimelineStatus) {
-    val label: String
-    val bg: Color
-    val fg: Color
-    when (status) {
-        TimelineStatus.TAKEN -> {
-            label = "Taken"
-            bg = MediAlarmColors.PrimaryPale
-            fg = MediAlarmColors.Primary
+internal fun TypeChip(
+    label: String,
+    tintColor: Color,
+    tintPale: Color,
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(tintPale)
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = tintColor,
+        )
+    }
+}
+
+/**
+ * Status-specific badge pill. Lives here (shared with
+ * [AppointmentTimelineItem]) so both row types stay in visual
+ * lockstep when the status palette evolves.
+ */
+@Composable
+internal fun StatusBadge(status: ScheduleStatus, isAppointment: Boolean) {
+    val appointmentTint = MediAlarmColors.AppointmentBlue
+    val appointmentPale = MediAlarmColors.AppointmentBluePale
+    val medTint = MediAlarmColors.Primary
+    val medPale = MediAlarmColors.PrimaryPale
+
+    val (label, bg, fg) = when (status) {
+        ScheduleStatus.DONE -> if (isAppointment) {
+            Triple("Done", appointmentPale, appointmentTint)
+        } else {
+            Triple("Taken", medPale, medTint)
         }
-        TimelineStatus.NEXT -> {
-            label = "Up next"
-            bg = MediAlarmColors.Primary
-            fg = Color.White
+        ScheduleStatus.NEXT -> if (isAppointment) {
+            // "Coming up" reads as a time-bound heads-up for a visit;
+            // "Up next" fits a dose more naturally, so we keep the
+            // per-type copy split even though the underlying status
+            // is the same.
+            Triple("Coming up", appointmentTint, Color.White)
+        } else {
+            Triple("Up next", medTint, Color.White)
         }
-        TimelineStatus.MISSED -> {
-            label = "Missed"
-            bg = MediAlarmColors.AccentPale
-            fg = MediAlarmColors.Accent
-        }
-        TimelineStatus.LATER -> {
-            label = "Later"
-            bg = MediAlarmColors.Surface2
-            fg = MediAlarmColors.TextTertiary
-        }
+        ScheduleStatus.MISSED -> Triple("Missed", MediAlarmColors.AccentPale, MediAlarmColors.Accent)
+        ScheduleStatus.LATER -> Triple("Later", MediAlarmColors.Surface2, MediAlarmColors.TextTertiary)
     }
     Box(
         modifier = Modifier

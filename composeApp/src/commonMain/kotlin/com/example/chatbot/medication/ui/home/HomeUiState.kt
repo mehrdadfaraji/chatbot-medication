@@ -9,12 +9,13 @@ package com.example.chatbot.medication.ui.home
  * decision instead of silently falling through to the success path.
  *
  *  - [Loading] — initial state before the first repository emission.
- *  - [Empty]   — the user has no active alarms today; the screen
- *                shows a friendly onboarding CTA.
- *  - [Success] — at least one dose to show. The ViewModel has
- *                already flattened alarms × times into
- *                [TimelineItemUiModel]s and summarised them into
- *                [SummaryUiModel].
+ *  - [Empty]   — the user has nothing scheduled today (no doses and
+ *                no appointments); the screen shows a friendly
+ *                onboarding CTA.
+ *  - [Success] — at least one row to show. The ViewModel has already
+ *                flattened medications × times and appointments into
+ *                a single ordered [ScheduleItem] list and summarised
+ *                them into [SummaryUiModel].
  *  - [Error]   — unrecoverable error surfacing from the repo layer.
  *                Unused today but reserved so the screen's `when` is
  *                complete once persistence is wired in.
@@ -25,7 +26,7 @@ sealed interface HomeUiState {
 
     data class Success(
         val summary: SummaryUiModel,
-        val timelineItems: List<TimelineItemUiModel>,
+        val scheduleItems: List<ScheduleItem>,
     ) : HomeUiState
 
     data class Error(val message: String) : HomeUiState

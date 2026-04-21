@@ -1,0 +1,35 @@
+-- Structural twin of PainEntry.sq. The `movementAbility` column is
+-- the only shape difference — a stiffness entry has no numeric
+-- intensity score, just the three-level [MovementAbility] enum.
+--
+-- See PainEntry.sq for the rationale on the `logDate` / `loggedAt`
+-- split and the ISO-8601 storage format.
+
+CREATE TABLE StiffnessEntryEntity (
+    id              TEXT NOT NULL PRIMARY KEY,
+    location        TEXT NOT NULL,
+    movementAbility TEXT NOT NULL,
+    notes           TEXT NOT NULL DEFAULT '',
+    loggedAt        TEXT NOT NULL,
+    logDate         TEXT NOT NULL
+);
+
+insertStiffness:
+INSERT INTO StiffnessEntryEntity(id, location, movementAbility, notes, loggedAt, logDate)
+VALUES (?, ?, ?, ?, ?, ?);
+
+updateStiffness:
+UPDATE StiffnessEntryEntity
+SET location = ?, movementAbility = ?, notes = ?, loggedAt = ?, logDate = ?
+WHERE id = ?;
+
+deleteStiffness:
+DELETE FROM StiffnessEntryEntity WHERE id = ?;
+
+selectStiffnessById:
+SELECT * FROM StiffnessEntryEntity WHERE id = ?;
+
+selectStiffnessOnDate:
+SELECT * FROM StiffnessEntryEntity
+WHERE logDate = :date
+ORDER BY loggedAt DESC;

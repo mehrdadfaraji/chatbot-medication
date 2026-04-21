@@ -1,0 +1,54 @@
+-- SQLDelight source for the medication-alarm table + queries.
+--
+-- Storage conventions (deliberate trade-offs):
+--
+--   * `times` is a JSON-ish TEXT blob: `["08:00","14:00","20:00"]`.
+--     SQLite has no array type; a join table feels heavyweight for
+--     what's at most four fixed values per alarm. The repository
+--     mapper handles the trivial encode/decode on the way in/out.
+--
+--   * Dates use ISO-8601 TEXT (`YYYY-MM-DD`). Sorts correctly as a
+--     string AND parses straight to `kotlinx.datetime.LocalDate` with
+--     no adapter layer.
+--
+--   * `isActive` is an INTEGER flag (0/1) rather than BOOLEAN — SQLite
+--     doesn't have a native boolean, and SQLDelight surfaces INTEGER
+--     NOT NULL as Kotlin `Long`. The repo converts `== 1L`.
+
+CREATE TABLE MedicationAlarmEntity (
+    id          TEXT    NOT NULL PRIMARY KEY,
+    name        TEXT    NOT NULL,
+    dosage      TEXT    NOT NULL,
+    frequency   TEXT    NOT NULL,
+    times       TEXT    NOT NULL,
+    startDate   TEXT    NOT NULL,
+    endDate     TEXT    NOT NULL,
+    notes       TEXT    NOT NULL DEFAULT '',
+    isActive    INTEGER NOT NULL DEFAULT 1
+);
+
+insertAlarm:
+INSERT INTO MedicationAlarmEntity(id, name, dosage, frequency, times, startDate, endDate, notes, isActive)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1);
+
+deleteAlarm:
+DELETE FROM MedicationAlarmEntity WHERE id = ?;
+
+updateAlarm:
+UPDATE MedicationAlarmEntity
+SET name = ?, dosage = ?, frequency = ?, times = ?, startDate = ?, endDate = ?, notes = ?
+WHERE id = ?;
+
+selectAll:
+SELECT * FROM MedicationAlarmEntity WHERE isActive = 1;
+
+selectById:
+SELECT * FROM MedicationAlarmEntity WHERE id = ?;
+
+-- The Home timeline calls this once per day-render. The WHERE clause
+-- matches the old in-memory filter exactly (active + date in [start,end]).
+selectActiveOnDate:
+SELECT * FROM MedicationAlarmEntity
+WHERE isActive = 1
+  AND startDate <= :date
+  AND endDate   >= :date;

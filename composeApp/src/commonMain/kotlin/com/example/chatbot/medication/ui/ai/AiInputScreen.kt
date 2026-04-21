@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,6 +23,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,33 +34,32 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.runtime.collectAsState
+import com.example.chatbot.medication.domain.model.AppointmentPrefill
 import com.example.chatbot.medication.domain.model.MedicationAlarmPrefill
 import com.example.chatbot.medication.ui.components.BackHeader
 import com.example.chatbot.medication.ui.components.TypingIndicator
 import com.example.chatbot.medication.ui.theme.MediAlarmColors
 
 /**
- * "Add via AI" screen: chat transcript + a parsed-alarm preview card
+ * "Add via AI" screen: chat transcript + a parsed-item preview card
  * that appears once the AI finishes parsing, with Confirm / Edit
- * actions.
+ * (reminders) or Save / Discard (trackers) actions.
  *
- * Phase 4 wires this through an [AiInputViewModel] that owns the
- * transcript + in-flight state. The screen is now a pure consumer of
- * [AiInputUiState] — it stringifies nothing, decides nothing about
- * which bubbles to show.
- *
- * The screen auto-scrolls to whichever item landed last: the typing
- * indicator during a request, the parsed card when one is available,
- * or the final AI message. The text field at the bottom is
- * persistent (not a tap-to-open launcher) — once you're on this
- * screen you want the keyboard immediately.
+ * v3 handles six intents: medications and appointments (reminders,
+ * routed to their form), plus pain / stiffness / activity / sleep
+ * (trackers, saved straight to the repo via the VM). The screen
+ * renders the matching card based on the sealed [ParsedResult] and
+ * only ever shows one card at a time. Handling every intent through
+ * one screen (rather than six) keeps the chat-style UX coherent —
+ * the user doesn't know or care which classifier branch fired.
  */
 @Composable
 fun AiInputScreen(
     viewModel: AiInputViewModel,
-    onConfirm: (MedicationAlarmPrefill) -> Unit,
-    onEdit: (MedicationAlarmPrefill) -> Unit,
+    onConfirmMedication: (MedicationAlarmPrefill) -> Unit,
+    onEditMedication: (MedicationAlarmPrefill) -> Unit,
+    onConfirmAppointment: (AppointmentPrefill) -> Unit,
+    onEditAppointment: (AppointmentPrefill) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -67,12 +67,12 @@ fun AiInputScreen(
     var inputText by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
 
-    LaunchedEffect(uiState.messages.size, uiState.isLoading, uiState.parsedAlarm) {
+    LaunchedEffect(uiState.messages.size, uiState.isLoading, uiState.parsedResult) {
         // Scroll to whatever lands last: typing indicator, parsed
-        // card, or last message. Counting tail items keeps the index
-        // right regardless of which optional rows are currently
-        // visible.
-        val tail = listOf(uiState.isLoading, uiState.parsedAlarm != null).count { it }
+        // card, or last message. Counting tail items keeps the
+        // index right regardless of which optional rows are
+        // currently visible.
+        val tail = listOf(uiState.isLoading, uiState.parsedResult != null).count { it }
         val lastIndex = uiState.messages.size + tail - 1
         if (lastIndex >= 0) listState.animateScrollToItem(lastIndex)
     }
@@ -107,24 +107,104 @@ fun AiInputScreen(
                 .padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            items(
+            itemsIndexed(
                 items = uiState.messages,
-                // Index-based key keeps scroll-position stable even
-                // if two identical messages end up in the transcript
-                // (e.g. user retries the same phrase).
-                key = { message -> uiState.messages.indexOf(message).toString() + "_" + message.text.hashCode() },
-            ) { message ->
+                // Positional index keeps the key unique when the user
+                // retries the same phrase (two messages with identical
+                // text would otherwise collide on `indexOf`-based keys).
+                key = { index, message -> "$index-${message.text.hashCode()}" },
+            ) { _, message ->
                 ChatBubble(message = message)
             }
-            val parsed = uiState.parsedAlarm
-            if (parsed != null) {
-                item {
-                    ParsedAlarmCard(
-                        prefill = parsed,
-                        onConfirm = { onConfirm(parsed) },
-                        onEdit = { onEdit(parsed) },
-                    )
+            when (val parsed = uiState.parsedResult) {
+                is ParsedResult.Medication -> {
+                    item { IntentBadge(kind = IntentKind.MEDICATION) }
+                    item {
+                        ParsedAlarmCard(
+                            prefill = parsed.prefill,
+                            onConfirm = { onConfirmMedication(parsed.prefill) },
+                            onEdit = { onEditMedication(parsed.prefill) },
+                        )
+                    }
                 }
+                is ParsedResult.Appointment -> {
+                    item { IntentBadge(kind = IntentKind.APPOINTMENT) }
+                    item {
+                        ParsedAppointmentCard(
+                            prefill = parsed.prefill,
+                            onConfirm = { onConfirmAppointment(parsed.prefill) },
+                            onEdit = { onEditAppointment(parsed.prefill) },
+                        )
+                    }
+                }
+                is ParsedResult.Pain -> {
+                    item { IntentBadge(kind = IntentKind.PAIN) }
+                    item {
+                        ParsedTrackerCard(
+                            emoji = parsed.entry.type.emoji,
+                            title = "Pain logged",
+                            headerColor = MediAlarmColors.PainRed,
+                            accentColor = MediAlarmColors.PainRed,
+                            fields = listOf(
+                                "LOCATION" to parsed.entry.location,
+                                "TYPE" to parsed.entry.type.label,
+                                "INTENSITY" to "${parsed.entry.intensity} / 10",
+                            ) + noteRow(parsed.entry.notes),
+                            onSave = { viewModel.saveTracker(parsed) },
+                            onDiscard = { viewModel.clearParsed() },
+                        )
+                    }
+                }
+                is ParsedResult.Stiffness -> {
+                    item { IntentBadge(kind = IntentKind.STIFFNESS) }
+                    item {
+                        ParsedTrackerCard(
+                            emoji = parsed.entry.movementAbility.emoji,
+                            title = "Stiffness logged",
+                            headerColor = MediAlarmColors.StiffnessPurple,
+                            accentColor = MediAlarmColors.StiffnessPurple,
+                            fields = listOf(
+                                "LOCATION" to parsed.entry.location,
+                                "MOVEMENT" to parsed.entry.movementAbility.label,
+                            ) + noteRow(parsed.entry.notes),
+                            onSave = { viewModel.saveTracker(parsed) },
+                            onDiscard = { viewModel.clearParsed() },
+                        )
+                    }
+                }
+                is ParsedResult.Activity -> {
+                    item { IntentBadge(kind = IntentKind.ACTIVITY) }
+                    item {
+                        ParsedTrackerCard(
+                            emoji = parsed.entry.kind.emoji,
+                            title = "Activity logged",
+                            headerColor = MediAlarmColors.ActivityBlue,
+                            accentColor = MediAlarmColors.ActivityBlue,
+                            fields = activityFields(parsed.entry)
+                                + noteRow(parsed.entry.notes),
+                            onSave = { viewModel.saveTracker(parsed) },
+                            onDiscard = { viewModel.clearParsed() },
+                        )
+                    }
+                }
+                is ParsedResult.Sleep -> {
+                    item { IntentBadge(kind = IntentKind.SLEEP) }
+                    item {
+                        ParsedTrackerCard(
+                            emoji = parsed.entry.quality.emoji,
+                            title = "Sleep logged",
+                            headerColor = MediAlarmColors.SleepGreen,
+                            accentColor = MediAlarmColors.SleepGreen,
+                            fields = listOf(
+                                "DURATION" to parsed.entry.duration.label,
+                                "QUALITY" to parsed.entry.quality.label,
+                            ) + noteRow(parsed.entry.notes),
+                            onSave = { viewModel.saveTracker(parsed) },
+                            onDiscard = { viewModel.clearParsed() },
+                        )
+                    }
+                }
+                null -> Unit
             }
             if (uiState.isLoading) {
                 item { TypingIndicator() }
@@ -133,6 +213,87 @@ fun AiInputScreen(
         }
     }
 }
+
+/**
+ * Tiny pill that surfaces which branch the classifier picked, so
+ * the user can sanity-check "the AI thinks this is a X" before
+ * they even read the card. Colour matches the card underneath.
+ */
+private enum class IntentKind { MEDICATION, APPOINTMENT, PAIN, STIFFNESS, ACTIVITY, SLEEP }
+
+@Composable
+private fun IntentBadge(kind: IntentKind) {
+    val (label, bg, fg) = when (kind) {
+        IntentKind.MEDICATION -> Triple(
+            "\uD83D\uDC8A  Medication",
+            MediAlarmColors.AccentPale,
+            MaterialTheme.colorScheme.primary,
+        )
+        IntentKind.APPOINTMENT -> Triple(
+            "\uD83D\uDCC5  Appointment",
+            MediAlarmColors.AppointmentBluePale,
+            MediAlarmColors.AppointmentBlue,
+        )
+        IntentKind.PAIN -> Triple(
+            "\uD83D\uDD34  Pain",
+            MediAlarmColors.PainPale,
+            MediAlarmColors.PainRed,
+        )
+        IntentKind.STIFFNESS -> Triple(
+            "\uD83D\uDFE3  Stiffness",
+            MediAlarmColors.StiffnessPale,
+            MediAlarmColors.StiffnessPurple,
+        )
+        IntentKind.ACTIVITY -> Triple(
+            "\uD83C\uDFC3  Activity",
+            MediAlarmColors.ActivityPale,
+            MediAlarmColors.ActivityBlue,
+        )
+        IntentKind.SLEEP -> Triple(
+            "\uD83D\uDE34  Sleep",
+            MediAlarmColors.SleepPale,
+            MediAlarmColors.SleepGreen,
+        )
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(bg)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = fg,
+        )
+    }
+}
+
+/**
+ * Activity cards hide the 0-valued distance/duration rows because
+ * rendering "DISTANCE: 0 km" in a confirmation card undercuts the
+ * "AI got this right" confidence signal — if the parser couldn't
+ * infer a distance, we don't volunteer a zero.
+ */
+private fun activityFields(
+    entry: com.example.chatbot.medication.domain.model.trackers.ActivityEntry,
+): List<Pair<String, String>> = buildList {
+    add("TYPE" to "${entry.kind.emoji}  ${entry.kind.label}")
+    if (entry.distanceKm > 0.0) {
+        add("DISTANCE" to "${entry.distanceKm} km")
+    }
+    if (entry.durationMinutes > 0) {
+        add("DURATION" to "${entry.durationMinutes} min")
+    }
+    if (entry.sessions > 1) {
+        add("SESSIONS" to entry.sessions.toString())
+    }
+}
+
+/** "NOTES: …" row, conditionally appended when the entry has a non-blank note. */
+private fun noteRow(notes: String): List<Pair<String, String>> =
+    if (notes.isBlank()) emptyList() else listOf("NOTES" to notes)
 
 @Composable
 private fun ChatInputBar(
@@ -154,7 +315,7 @@ private fun ChatInputBar(
             modifier = Modifier.weight(1f),
             placeholder = {
                 Text(
-                    text = "e.g. Ibuprofen 400mg twice daily for a week",
+                    text = "e.g. Ibuprofen 400mg twice daily, or Dentist Friday 2pm",
                     color = MediAlarmColors.TextTertiary,
                     style = MaterialTheme.typography.bodyMedium,
                 )

@@ -43,6 +43,34 @@ object MediAlarmColors {
     val StatusMissed: Color = Color(0xFFE76F51)
     val StatusLater: Color = Color(0xFF9A9A9A)
 
+    // --- Appointment accent — indigo blue, paired with the green
+    //     primary so the two reminder kinds are colour-distinct at a
+    //     glance on the unified timeline. [AppointmentBlue] drives
+    //     buttons / badges / highlighted cards; [AppointmentBluePale]
+    //     is the 10% tint used for surfaces (parsed-appointment card,
+    //     active timeline dot background, type-chip selected fill).
+    val AppointmentBlue: Color = Color(0xFF4361EE)
+    val AppointmentBluePale: Color = Color(0xFFE6EAFD)
+    val AppointmentBlueDeep: Color = Color(0xFF2F3FAB)
+
+    // --- Tracker palette — four kinds, each with a saturated accent
+    //     for buttons/badges/borders and a pale tint for card
+    //     surfaces. Chosen so the 2×2 grid on the Trackers tab is
+    //     distinguishable at a glance even without reading the
+    //     labels: red/purple are warm + cool in the same row, blue +
+    //     green in the next row. Deliberately avoids the primary
+    //     forest green and the appointment indigo so the four
+    //     "log kinds" read as a separate family from the "reminder
+    //     kinds" elsewhere in the app.
+    val PainRed: Color = Color(0xFFC1440E)
+    val PainPale: Color = Color(0xFFFDEEE8)
+    val StiffnessPurple: Color = Color(0xFF7B5EA7)
+    val StiffnessPale: Color = Color(0xFFF0EBF9)
+    val ActivityBlue: Color = Color(0xFF0077B6)
+    val ActivityPale: Color = Color(0xFFE0F2FF)
+    val SleepGreen: Color = Color(0xFF1B4332)
+    val SleepPale: Color = Color(0xFFD8F3E0)
+
     // --- Dark-mode surfaces ---
     val DarkBackground: Color = Color(0xFF121714)
     val DarkSurface: Color = Color(0xFF1C2320)

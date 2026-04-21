@@ -1,0 +1,53 @@
+-- Schema migration v1 -> v2: introduces the four tracker log tables.
+--
+-- v1 was medications + appointments only. v2 adds Pain / Stiffness /
+-- Activity / Sleep entries for the Trackers tab. Without this file,
+-- SQLDelight's Schema.create() only runs on a fresh install; devices
+-- that already had v1 installed keep their old DB and every tracker
+-- query explodes with "no such table: PainEntryEntity" (observed
+-- on the iOS simulator, April 2026).
+--
+-- The CREATE TABLE statements below MUST stay byte-for-byte identical
+-- to the ones in PainEntry.sq / StiffnessEntry.sq / ActivityEntry.sq /
+-- SleepEntry.sq. SQLDelight's `verifyMigrations` task diffs the result
+-- of running every .sqm against the schema declared by the .sq files
+-- and will fail the build on drift.
+
+CREATE TABLE PainEntryEntity (
+    id        TEXT    NOT NULL PRIMARY KEY,
+    location  TEXT    NOT NULL,
+    type      TEXT    NOT NULL,
+    intensity INTEGER NOT NULL,
+    notes     TEXT    NOT NULL DEFAULT '',
+    loggedAt  TEXT    NOT NULL,
+    logDate   TEXT    NOT NULL
+);
+
+CREATE TABLE StiffnessEntryEntity (
+    id              TEXT NOT NULL PRIMARY KEY,
+    location        TEXT NOT NULL,
+    movementAbility TEXT NOT NULL,
+    notes           TEXT NOT NULL DEFAULT '',
+    loggedAt        TEXT NOT NULL,
+    logDate         TEXT NOT NULL
+);
+
+CREATE TABLE ActivityEntryEntity (
+    id              TEXT    NOT NULL PRIMARY KEY,
+    kind            TEXT    NOT NULL,
+    distanceKm      REAL    NOT NULL,
+    durationMinutes INTEGER NOT NULL,
+    sessions        INTEGER NOT NULL DEFAULT 1,
+    notes           TEXT    NOT NULL DEFAULT '',
+    loggedAt        TEXT    NOT NULL,
+    logDate         TEXT    NOT NULL
+);
+
+CREATE TABLE SleepEntryEntity (
+    id       TEXT NOT NULL PRIMARY KEY,
+    duration TEXT NOT NULL,
+    quality  TEXT NOT NULL,
+    notes    TEXT NOT NULL DEFAULT '',
+    loggedAt TEXT NOT NULL,
+    logDate  TEXT NOT NULL
+);

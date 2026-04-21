@@ -11,8 +11,17 @@ import androidx.compose.ui.unit.sp
 import com.example.chatbot.medication.ui.theme.MediAlarmColors
 
 /**
- * Bottom navigation bar. Four destinations — home, meds list, AI add,
- * settings.
+ * Bottom navigation bar. Four destinations — Home, Meds list,
+ * Schedule (all appointments), Trackers (log feed + 4 kinds).
+ *
+ * The AI "Add" entry that used to live here has been replaced by
+ * the prominent AI input bar on the Home screen itself; making
+ * Schedule a first-class tab surfaces future appointments that the
+ * today-only home timeline filters out, which is the more common
+ * navigation we care about. Settings used to own the fourth slot
+ * but trackers displaced it — logging pain/sleep/activity is a
+ * daily activity, flipping a theme toggle is not — and Settings
+ * is now reachable from a gear icon on the Home header.
  *
  * Icons use emoji so we don't depend on a Material icon package or
  * ship SVG assets through compose-resources. The selected tint still
@@ -26,9 +35,9 @@ fun MediAlarmBottomNav(
 ) {
     val items = listOf(
         BottomNavEntry(route = "home", icon = "\uD83C\uDFE0", label = "Home"),
-        BottomNavEntry(route = "medications", icon = "\uD83D\uDCCB", label = "Medications"),
-        BottomNavEntry(route = "ai_input", icon = "\u2728", label = "Add"),
-        BottomNavEntry(route = "settings", icon = "\u2699\uFE0F", label = "Settings"),
+        BottomNavEntry(route = "meds", icon = "\uD83D\uDC8A", label = "Meds"),
+        BottomNavEntry(route = "schedule", icon = "\uD83D\uDCC5", label = "Schedule"),
+        BottomNavEntry(route = "trackers", icon = "\uD83D\uDCCA", label = "Trackers"),
     )
     NavigationBar(
         containerColor = MaterialTheme.colorScheme.surface,

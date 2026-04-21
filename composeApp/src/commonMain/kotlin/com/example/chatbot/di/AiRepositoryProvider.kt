@@ -8,7 +8,7 @@ import com.example.chatbot.data.connectivity.ConnectivityObserver
 import com.example.chatbot.data.createOnDeviceRepository
 import com.example.chatbot.domain.AiRepository
 import com.example.chatbot.domain.ModelLoadState
-import com.example.chatbot.medication.data.remote.MedicationParserRepository
+import com.example.chatbot.medication.data.remote.HealthParserRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -81,23 +81,29 @@ fun provideAiRouter(connectivity: ConnectivityObserver): AiRouter {
 }
 
 /**
- * Builds the [MedicationParserRepository] used by the medication
- * alarm's "Add via AI" screen.
+ * Builds the [HealthParserRepository] used by the medication-alarm
+ * app's "Add via AI" screen.
  *
  * The parser is intentionally online-only in v1: it needs reliable
- * structured-JSON output, which the bundled Gemma 2B INT4 isn't sized
- * to guarantee. So we build a *dedicated* [GroqRepository] pinned at
- * `temperature = 0.1` and `max_tokens = 400` and hand it to the
- * parser — separate from the chat feature's [AiRouter] instance,
- * which is tuned for open-ended streaming conversation.
+ * structured-JSON output with intent classification, which the
+ * bundled Gemma 2B INT4 isn't sized to guarantee. So we build a
+ * *dedicated* [GroqRepository] pinned at `temperature = 0.1` and
+ * `max_tokens = 500` and hand it to the parser — separate from the
+ * chat feature's [AiRouter] instance, which is tuned for
+ * open-ended streaming conversation.
+ *
+ * `max_tokens = 500` (up from 400 in v1) gives the appointment
+ * payload a little more headroom; JSON is still small enough that
+ * p95 latency stays under two seconds.
  *
  * When no Groq key is configured we still hand back a working
  * repository, just backed by [FakeAiRepository]. The parser's
- * decoder will fall through to [com.example.chatbot.medication.data.remote.ParseResult.ParseError]
+ * decoder will fall through to
+ * [com.example.chatbot.medication.data.remote.ParseResult.ParseError]
  * on the non-JSON echo, and the AI screen shows a "couldn't
  * understand" chat bubble — the app stays boot-able without a key.
  */
-fun provideMedicationParser(): MedicationParserRepository {
+fun provideHealthParser(): HealthParserRepository {
     val key = groqApiKeyOrNull()
     val backend: AiRepository = if (key.isNullOrBlank()) {
         FakeAiRepository()
@@ -105,14 +111,14 @@ fun provideMedicationParser(): MedicationParserRepository {
         GroqRepository.create(
             apiKey = key,
             temperature = 0.1,
-            maxTokens = 400,
+            maxTokens = 500,
             // System prompt is injected per-call (see
-            // MedicationParserRepository) so `{TODAY}` stays fresh
+            // HealthParserRepository) so `{TODAY}` stays fresh
             // across midnight without rebuilding the HttpClient.
             systemPrompt = null,
         )
     }
-    return MedicationParserRepository(backend)
+    return HealthParserRepository(backend)
 }
 
 /**

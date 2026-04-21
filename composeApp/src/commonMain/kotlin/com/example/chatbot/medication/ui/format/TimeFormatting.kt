@@ -2,7 +2,9 @@ package com.example.chatbot.medication.ui.format
 
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
+import kotlin.time.Instant
 import kotlinx.datetime.DatePeriod
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.Month
@@ -20,6 +22,16 @@ import kotlinx.datetime.toLocalDateTime
  * the single place to swap in a platform-specific formatter via
  * expect/actual; no screen has to change.
  */
+
+/**
+ * `"2:15 PM"`-style label for an [Instant], projected into the
+ * device's current timezone. Used by tracker log rows where only
+ * the time-of-day is meaningful (the row already lives in "today"'s
+ * group), not the date.
+ */
+@OptIn(ExperimentalTime::class)
+fun formatInstantTime(instant: Instant): String =
+    formatTime(instant.toLocalDateTime(TimeZone.currentSystemDefault()).time)
 
 /** "8:00 AM" / "12:30 PM" — matches the design mockups. */
 fun formatTime(time: LocalTime): String {
@@ -79,3 +91,38 @@ fun currentTime(): LocalTime =
 /** Convenience: add [days] to a date without allocating a [DatePeriod]
  *  at every call site. */
 fun LocalDate.plusDays(days: Int): LocalDate = this.plus(DatePeriod(days = days))
+
+/**
+ * Three-letter weekday name (`"Mon"` … `"Sun"`). Same rationale as
+ * the rest of this file: deterministic output across platforms,
+ * zero locale lookups, swap out behind expect/actual when
+ * localisation becomes a priority.
+ */
+fun shortDayName(dayOfWeek: DayOfWeek): String = when (dayOfWeek) {
+    DayOfWeek.MONDAY -> "Mon"
+    DayOfWeek.TUESDAY -> "Tue"
+    DayOfWeek.WEDNESDAY -> "Wed"
+    DayOfWeek.THURSDAY -> "Thu"
+    DayOfWeek.FRIDAY -> "Fri"
+    DayOfWeek.SATURDAY -> "Sat"
+    DayOfWeek.SUNDAY -> "Sun"
+}
+
+/**
+ * Friendly date header used by the Schedule list, e.g.
+ * `"Today"` · `"Tomorrow"` · `"Yesterday"` · `"Thu, Apr 23"`.
+ *
+ * Relative labels for ±1 day so the list reads like an app, not a
+ * spreadsheet; everything beyond that falls back to the weekday +
+ * short date so the user can orient quickly without computing
+ * offsets.
+ */
+fun formatRelativeDate(date: LocalDate, today: LocalDate): String {
+    val delta = (date.toEpochDays() - today.toEpochDays()).toInt()
+    return when (delta) {
+        0 -> "Today"
+        1 -> "Tomorrow"
+        -1 -> "Yesterday"
+        else -> "${shortDayName(date.dayOfWeek)}, ${formatDate(date)}"
+    }
+}
