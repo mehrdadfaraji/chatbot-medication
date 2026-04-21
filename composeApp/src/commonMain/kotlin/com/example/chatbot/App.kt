@@ -8,23 +8,40 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.chatbot.data.connectivity.ConnectivityObserver
 import com.example.chatbot.di.modelLoadStateOrReady
 import com.example.chatbot.di.provideAiRouter
+import com.example.chatbot.medication.ui.navigation.MediAlarmNavGraph
+import com.example.chatbot.medication.ui.theme.MediAlarmTheme
 import com.example.chatbot.ui.ChatScreen
 import com.example.chatbot.ui.ChatViewModel
 
+/**
+ * App entry point.
+ *
+ * Phase 2 wires the medication-alarm UI as the root — the chat
+ * feature built in v0.x still lives in the codebase (see
+ * [ChatFeatureApp]) but isn't the default surface anymore. It's
+ * preserved so the AI plumbing (Groq, on-device Gemma, AiRouter) can
+ * be exercised end-to-end once Phase 4 routes the medication-alarm
+ * AI parsing through the same router.
+ */
 @Composable
 @Preview
 fun App() {
+    MediAlarmTheme {
+        MediAlarmNavGraph()
+    }
+}
+
+/**
+ * Original chatbot entry — kept callable so the existing ViewModel,
+ * `AiRouter`, connectivity observer, and model-loading path don't bit-
+ * rot while Phase 2 is under construction. Phase 4 will reuse this
+ * plumbing: the medication-alarm AI parser calls through the router
+ * (online Groq when connected, on-device Gemma otherwise) with the
+ * exact same `sendMessage` surface the chat ViewModel uses today.
+ */
+@Composable
+fun ChatFeatureApp() {
     MaterialTheme {
-        // A single set of `remember`s for the process-lifetime objects:
-        //   - ConnectivityObserver registers one OS-level listener and
-        //     publishes a StateFlow<Boolean> that both the router and
-        //     the status chip read.
-        //   - AiRouter bundles the online/offline AiRepository pair
-        //     plus the connectivity state; the ViewModel treats it as
-        //     just another AiRepository, so no chat logic knows about
-        //     the switch.
-        //   - modelLoadState is the same flow we had before, now
-        //     transparently sourced from the router's offline branch.
         val connectivity = remember { ConnectivityObserver() }
         val router = remember(connectivity) { provideAiRouter(connectivity) }
         val modelLoadState = remember(router) { router.modelLoadStateOrReady }

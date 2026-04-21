@@ -150,6 +150,18 @@ kotlin {
     }
 }
 
+// -----------------------------------------------------------------------------
+// Compose resources (fonts/drawables). Pin the generated `Res` class to a
+// predictable package so commonMain composables don't import a wobbly
+// plugin-default path. Every font under composeResources/font is available
+// via `Res.font.<filename>` at `com.example.chatbot.generated.resources`.
+// -----------------------------------------------------------------------------
+compose.resources {
+    publicResClass = true
+    packageOfResClass = "com.example.chatbot.generated.resources"
+    generateResClass = auto
+}
+
 android {
     namespace = "com.example.chatbot"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
