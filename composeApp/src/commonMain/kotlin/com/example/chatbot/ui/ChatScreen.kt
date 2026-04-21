@@ -37,6 +37,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -56,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.chatbot.data.AiBackend
+import com.example.chatbot.data.UserBackendPreference
 import com.example.chatbot.domain.Message
 import com.example.chatbot.domain.ModelLoadState
 import com.example.chatbot.domain.Role
@@ -84,6 +88,7 @@ fun ChatScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val modelLoadState by viewModel.modelLoadState.collectAsStateWithLifecycle()
     val activeBackend by viewModel.activeBackend.collectAsStateWithLifecycle()
+    val backendPreference by viewModel.backendPreference.collectAsStateWithLifecycle()
     var input by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
 
@@ -118,6 +123,11 @@ fun ChatScreen(
                 .padding(padding)
                 .imePadding(),
         ) {
+            BackendSelector(
+                preference = backendPreference,
+                onSelect = viewModel::setBackendPreference,
+            )
+
             BackendStatusChip(activeBackend)
 
             ModelStatusBanner(modelLoadState)
@@ -161,6 +171,61 @@ fun ChatScreen(
                     input = ""
                 },
             )
+        }
+    }
+}
+
+/**
+ * 3-way segmented control letting the user override routing:
+ *
+ *  - **Auto**: follow [com.example.chatbot.data.connectivity.ConnectivityObserver].
+ *    This is the original Lesson 6 behaviour.
+ *  - **Online**: force the cloud backend even on airplane mode (user
+ *    will see a network error — that's their choice, and the banner
+ *    already surfaces it).
+ *  - **On-device**: force Gemma even when Wi-Fi is up. Great for the
+ *    demo, because you can show on-device generation without
+ *    physically killing the host network.
+ *
+ * We keep the [BackendStatusChip] below this row unchanged — it
+ * shows the _resolved_ backend (what will actually be called) as a
+ * secondary confirmation. So if the user forces Offline, the chip
+ * flips to amber "Offline · On-device" even though Wi-Fi is on —
+ * which is exactly the signal we want.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BackendSelector(
+    preference: UserBackendPreference,
+    onSelect: (UserBackendPreference) -> Unit,
+) {
+    // Ordered left-to-right in the control. Auto sits in the middle
+    // so both forced options are one tap away from default.
+    val options = listOf(
+        UserBackendPreference.Online to "Online",
+        UserBackendPreference.Auto to "Auto",
+        UserBackendPreference.Offline to "On-device",
+    )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        SingleChoiceSegmentedButtonRow {
+            options.forEachIndexed { index, (value, label) ->
+                SegmentedButton(
+                    selected = preference == value,
+                    onClick = { onSelect(value) },
+                    shape = SegmentedButtonDefaults.itemShape(
+                        index = index,
+                        count = options.size,
+                    ),
+                ) {
+                    Text(label, style = MaterialTheme.typography.labelMedium)
+                }
+            }
         }
     }
 }

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.chatbot.data.AiBackend
 import com.example.chatbot.data.FakeAiRepository
+import com.example.chatbot.data.UserBackendPreference
 import com.example.chatbot.domain.AiRepository
 import com.example.chatbot.domain.Message
 import com.example.chatbot.domain.ModelLoadState
@@ -78,6 +79,20 @@ class ChatViewModel(
      */
     activeBackend: Flow<AiBackend> = emptyFlow(),
     defaultBackend: AiBackend = AiBackend.Online(label = "Online"),
+    /**
+     * User's explicit override for backend selection. `Auto` (the
+     * default) means "follow connectivity"; `Online` / `Offline` force
+     * the choice. The VM just surfaces this flow to the UI and
+     * forwards mutations via [setBackendPreference] — the real state
+     * lives in [com.example.chatbot.data.AiRouter].
+     */
+    val backendPreference: StateFlow<UserBackendPreference> =
+        MutableStateFlow(UserBackendPreference.Auto).asStateFlow(),
+    /**
+     * Hook the View passes a new preference through. Default is a
+     * no-op so tests / previews without a router still compose.
+     */
+    private val onSetBackendPreference: (UserBackendPreference) -> Unit = {},
 ) : ViewModel() {
 
     /**
@@ -100,6 +115,11 @@ class ChatViewModel(
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
 
     private var streamingJob: Job? = null
+
+    /** UI entry point for flipping the segmented selector. */
+    fun setBackendPreference(value: UserBackendPreference) {
+        onSetBackendPreference(value)
+    }
 
     fun sendMessage(text: String) {
         val trimmed = text.trim()

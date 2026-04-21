@@ -35,6 +35,8 @@ fun App() {
                     repository = router,
                     modelLoadState = modelLoadState,
                     activeBackend = router.activeBackend,
+                    backendPreference = router.preference,
+                    onSetBackendPreference = router::setPreference,
                 )
             },
         )

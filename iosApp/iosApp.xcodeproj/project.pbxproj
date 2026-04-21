@@ -7,14 +7,14 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		07574EF253043E0C3209A423 /* Pods_iosApp.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 76CBDC46F38357F566F4613B /* Pods_iosApp.framework */; };
+		87068A7FD7E46E458C46E0D7 /* Pods_iosApp.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A8B51A383932CB662EFBDD83 /* Pods_iosApp.framework */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		053D5CA6740975E09C7B2FAE /* Pods-iosApp.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-iosApp.release.xcconfig"; path = "Target Support Files/Pods-iosApp/Pods-iosApp.release.xcconfig"; sourceTree = "<group>"; };
+		16D31F5380ABE51EFF46C941 /* Pods-iosApp.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-iosApp.debug.xcconfig"; path = "Target Support Files/Pods-iosApp/Pods-iosApp.debug.xcconfig"; sourceTree = "<group>"; };
 		5EC4687487FF337781C62663 /* Chatbot.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Chatbot.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		76CBDC46F38357F566F4613B /* Pods_iosApp.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_iosApp.framework; sourceTree = BUILT_PRODUCTS_DIR; };
-		ED4E981E960D51B7CB1C3966 /* Pods-iosApp.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-iosApp.debug.xcconfig"; path = "Target Support Files/Pods-iosApp/Pods-iosApp.debug.xcconfig"; sourceTree = "<group>"; };
+		65FB59294E2A0B7F377D60A9 /* Pods-iosApp.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-iosApp.release.xcconfig"; path = "Target Support Files/Pods-iosApp/Pods-iosApp.release.xcconfig"; sourceTree = "<group>"; };
+		A8B51A383932CB662EFBDD83 /* Pods_iosApp.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_iosApp.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -50,7 +50,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				07574EF253043E0C3209A423 /* Pods_iosApp.framework in Frameworks */,
+				87068A7FD7E46E458C46E0D7 /* Pods_iosApp.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -65,33 +65,33 @@
 			name = Products;
 			sourceTree = "<group>";
 		};
-		0FE269F765AEEDFCD376A62B /* Frameworks */ = {
-			isa = PBXGroup;
-			children = (
-				76CBDC46F38357F566F4613B /* Pods_iosApp.framework */,
-			);
-			name = Frameworks;
-			sourceTree = "<group>";
-		};
-		4ECC7155F9D09E3543C931A7 /* Pods */ = {
-			isa = PBXGroup;
-			children = (
-				ED4E981E960D51B7CB1C3966 /* Pods-iosApp.debug.xcconfig */,
-				053D5CA6740975E09C7B2FAE /* Pods-iosApp.release.xcconfig */,
-			);
-			name = Pods;
-			path = Pods;
-			sourceTree = "<group>";
-		};
 		653F8C22EDE94CA747BE025B = {
 			isa = PBXGroup;
 			children = (
 				74A4616E561465384931BF0C /* Configuration */,
 				8384A9C5AF44ABC2A6951DBB /* iosApp */,
 				03AA37B76A49DEA1AE2CF8E7 /* Products */,
-				4ECC7155F9D09E3543C931A7 /* Pods */,
-				0FE269F765AEEDFCD376A62B /* Frameworks */,
+				A1D0705DC9570C586B135433 /* Pods */,
+				D7F9CE1194855B7410A7181B /* Frameworks */,
 			);
+			sourceTree = "<group>";
+		};
+		A1D0705DC9570C586B135433 /* Pods */ = {
+			isa = PBXGroup;
+			children = (
+				16D31F5380ABE51EFF46C941 /* Pods-iosApp.debug.xcconfig */,
+				65FB59294E2A0B7F377D60A9 /* Pods-iosApp.release.xcconfig */,
+			);
+			name = Pods;
+			path = Pods;
+			sourceTree = "<group>";
+		};
+		D7F9CE1194855B7410A7181B /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				A8B51A383932CB662EFBDD83 /* Pods_iosApp.framework */,
+			);
+			name = Frameworks;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -101,7 +101,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 9BAC6BF3FC270A85F55A1800 /* Build configuration list for PBXNativeTarget "iosApp" */;
 			buildPhases = (
-				E6AB290950F2B2B3CF0CEE8B /* [CP] Check Pods Manifest.lock */,
+				DF7F09891A35A8480DD66865 /* [CP] Check Pods Manifest.lock */,
 				DC31B62D8180787AC618FB4F /* Compile Kotlin Framework */,
 				028E7484F5C18215A616C2AD /* Sources */,
 				B30CB7AC71DAC2A72101D3E9 /* Frameworks */,
@@ -203,7 +203,7 @@
 			shellPath = /bin/sh;
 			shellScript = "if [ \"YES\" = \"$OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED\" ]; then\n  echo \"Skipping Gradle build task invocation due to OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED environment variable set to \\\"YES\\\"\"\n  exit 0\nfi\ncd \"$SRCROOT/..\"\n./gradlew :composeApp:embedAndSignAppleFrameworkForXcode\n";
 		};
-		E6AB290950F2B2B3CF0CEE8B /* [CP] Check Pods Manifest.lock */ = {
+		DF7F09891A35A8480DD66865 /* [CP] Check Pods Manifest.lock */ = {
 			isa = PBXShellScriptBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -240,7 +240,7 @@
 /* Begin XCBuildConfiguration section */
 		00EBAACF8EC755F752656AC7 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = ED4E981E960D51B7CB1C3966 /* Pods-iosApp.debug.xcconfig */;
+			baseConfigurationReference = 16D31F5380ABE51EFF46C941 /* Pods-iosApp.debug.xcconfig */;
 			buildSettings = {
 				ARCHS = arm64;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -269,7 +269,7 @@
 		};
 		69363A4B69261C3771A5E732 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = 053D5CA6740975E09C7B2FAE /* Pods-iosApp.release.xcconfig */;
+			baseConfigurationReference = 65FB59294E2A0B7F377D60A9 /* Pods-iosApp.release.xcconfig */;
 			buildSettings = {
 				ARCHS = arm64;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;

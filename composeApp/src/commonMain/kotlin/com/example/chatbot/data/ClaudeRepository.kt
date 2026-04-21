@@ -19,9 +19,9 @@ import io.ktor.http.isSuccess
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.readUTF8Line
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.FlowCollector
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.serialization.SerializationException
 
@@ -61,7 +61,7 @@ import kotlinx.serialization.SerializationException
  *
  * The [ChatViewModel][com.example.chatbot.ui.ChatViewModel] cancels
  * its `streamingJob` when the user starts a new turn. That propagates
- * through the `flow { }` builder to the `readUTF8Line` suspension
+ * through the `channelFlow { }` builder to the `readUTF8Line` suspension
  * point in the SSE loop, which throws [kotlin.coroutines.cancellation.CancellationException]
  * out of `execute { }`, which closes the underlying HTTP connection.
  * No extra wiring needed.
@@ -92,7 +92,7 @@ class ClaudeRepository(
     private val systemPrompt: String? = null,
 ) : AiRepository {
 
-    override fun sendMessage(history: List<Message>): Flow<String> = flow {
+    override fun sendMessage(history: List<Message>): Flow<String> = channelFlow {
         val body = ClaudeRequest(
             model = model,
             maxTokens = maxTokens,
@@ -129,8 +129,8 @@ class ClaudeRepository(
     // flow-invariant trap applies to Anthropic's streaming endpoint.
 
     /**
-     * Drains the SSE byte channel one line at a time, emitting a text
-     * delta to the enclosing `flow { }` collector for every
+     * Drains the SSE byte channel one line at a time, sending a text
+     * delta to the enclosing `channelFlow { }` for every
      * `content_block_delta` event.
      *
      * Exits when:
@@ -139,7 +139,7 @@ class ClaudeRepository(
      *  - an `error` event arrives (throws [ClaudeApiException]),
      *  - the collector cancels (propagates out).
      */
-    private suspend fun FlowCollector<String>.parseSseStream(
+    private suspend fun SendChannel<String>.parseSseStream(
         channel: ByteReadChannel,
     ) {
         while (!channel.isClosedForRead) {
@@ -168,7 +168,7 @@ class ClaudeRepository(
             when (event.type) {
                 "content_block_delta" -> {
                     val text = event.delta?.text
-                    if (!text.isNullOrEmpty()) emit(text)
+                    if (!text.isNullOrEmpty()) send(text)
                 }
                 "message_stop" -> return
                 "error" -> throw ClaudeApiException("Claude stream error: $payload")

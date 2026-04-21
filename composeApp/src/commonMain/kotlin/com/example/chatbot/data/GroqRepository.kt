@@ -19,9 +19,9 @@ import io.ktor.http.isSuccess
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.readUTF8Line
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.FlowCollector
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.serialization.SerializationException
 
@@ -69,7 +69,7 @@ class GroqRepository(
     private val systemPrompt: String? = null,
 ) : AiRepository {
 
-    override fun sendMessage(history: List<Message>): Flow<String> = flow {
+    override fun sendMessage(history: List<Message>): Flow<String> = channelFlow {
         val body = GroqRequest(
             model = model,
             stream = true,
@@ -109,21 +109,32 @@ class GroqRepository(
             parseSseStream(response.bodyAsChannel())
         }
     }.flowOn(Dispatchers.Default)
-    // ^ Critical on iOS. Ktor's Darwin engine runs `execute { }` and
-    // the body-channel reads on its own internal dispatcher, while the
-    // ViewModel collects from Dispatchers.Main.immediate. A bare
-    // `flow { }` would throw "Flow invariant is violated" the moment
-    // emit() runs off-main. `flowOn` pins the entire upstream (Ktor
-    // call + SSE parse + emit) to a single background dispatcher and
-    // inserts a fused channel for the Main handoff. Also a correctness
-    // win on Android: network I/O should never sit on Main even when
-    // OkHttp happens to tolerate it.
+    // ^ `channelFlow` + `flowOn(Default)` — the combo needed on iOS.
     //
-    // We use Dispatchers.Default because Dispatchers.IO is still marked
+    // Ktor's Darwin engine reads the response body on its own internal
+    // dispatcher (Dispatchers.IO). An earlier version of this file used
+    // a bare `flow { ... emit(text) }.flowOn(Default)`; that fixed the
+    // original "collected in Main, emitted in IO" case but broke again
+    // once Ktor started dispatching its body reads across contexts,
+    // because `flow { emit }` insists emission happen on the _same_
+    // context the flow block was started on. The Ktor execute block
+    // transparently hops to IO for `readUTF8Line` and the next emit
+    // then fails the invariant — the exact crash "collected in
+    // DarwinGlobalQueueDispatcher, emitted in Dispatchers.IO" we saw
+    // after adding AiRouter.
+    //
+    // `channelFlow` is the right primitive here: its `send()` is
+    // thread/dispatcher-agnostic (channels are internally synchronized),
+    // so Ktor can switch contexts freely inside the body block and we
+    // just keep pushing deltas through the channel. The outer
+    // `flowOn(Default)` still pins the producer coroutine to a
+    // background dispatcher so network work never touches Main; it's
+    // the "Ktor runs somewhere reasonable" knob, not the "emit safely"
+    // knob.
+    //
+    // We use Dispatchers.Default (not IO) because IO is still marked
     // `internal` in the common-code surface of kotlinx-coroutines 1.10.
-    // For a single streaming HTTP call, Default is perfectly adequate;
-    // if this ever grows into many-concurrent streams, switch to
-    // `Dispatchers.Default.limitedParallelism(N)` or a named IO pool.
+    // For a single streaming HTTP call, Default is perfectly adequate.
 
     /**
      * Drains the SSE channel, emitting the `content` field of each
@@ -137,7 +148,7 @@ class GroqRepository(
      *    buffer be whatever we've collected so far,
      *  - the collector cancels.
      */
-    private suspend fun FlowCollector<String>.parseSseStream(
+    private suspend fun SendChannel<String>.parseSseStream(
         channel: ByteReadChannel,
     ) {
         while (!channel.isClosedForRead) {
@@ -162,7 +173,7 @@ class GroqRepository(
 
             val choice = chunk.choices.firstOrNull() ?: continue
             val text = choice.delta?.content
-            if (!text.isNullOrEmpty()) emit(text)
+            if (!text.isNullOrEmpty()) send(text)
 
             // `finish_reason` = "stop" / "length" / "content_filter" / …
             // arrives on the final chunk with an (often empty) delta.
