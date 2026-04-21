@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.collectAsState
 import com.example.chatbot.medication.domain.model.MedicationAlarmPrefill
 import com.example.chatbot.medication.ui.components.BackHeader
 import com.example.chatbot.medication.ui.components.TypingIndicator
@@ -43,30 +44,36 @@ import com.example.chatbot.medication.ui.theme.MediAlarmColors
  * that appears once the AI finishes parsing, with Confirm / Edit
  * actions.
  *
- * The screen auto-scrolls to the latest message whenever a new one
- * arrives. The text field at the bottom is persistent (not the
- * tap-to-open `AiInputBar` from the Home screen) — once you're on
- * this screen, you want keyboard access immediately.
+ * Phase 4 wires this through an [AiInputViewModel] that owns the
+ * transcript + in-flight state. The screen is now a pure consumer of
+ * [AiInputUiState] — it stringifies nothing, decides nothing about
+ * which bubbles to show.
+ *
+ * The screen auto-scrolls to whichever item landed last: the typing
+ * indicator during a request, the parsed card when one is available,
+ * or the final AI message. The text field at the bottom is
+ * persistent (not a tap-to-open launcher) — once you're on this
+ * screen you want the keyboard immediately.
  */
 @Composable
 fun AiInputScreen(
-    messages: List<AiChatMessage>,
-    parsedAlarm: MedicationAlarmPrefill?,
-    isLoading: Boolean,
-    onSend: (String) -> Unit,
+    viewModel: AiInputViewModel,
     onConfirm: (MedicationAlarmPrefill) -> Unit,
     onEdit: (MedicationAlarmPrefill) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val uiState by viewModel.uiState.collectAsState()
     var inputText by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
 
-    LaunchedEffect(messages.size, isLoading, parsedAlarm) {
-        // Scroll to whatever lands last: the typing indicator, the
-        // parsed card, or the last message.
-        val totalTail = listOf(isLoading, parsedAlarm != null).count { it }
-        val lastIndex = messages.size + totalTail - 1
+    LaunchedEffect(uiState.messages.size, uiState.isLoading, uiState.parsedAlarm) {
+        // Scroll to whatever lands last: typing indicator, parsed
+        // card, or last message. Counting tail items keeps the index
+        // right regardless of which optional rows are currently
+        // visible.
+        val tail = listOf(uiState.isLoading, uiState.parsedAlarm != null).count { it }
+        val lastIndex = uiState.messages.size + tail - 1
         if (lastIndex >= 0) listState.animateScrollToItem(lastIndex)
     }
 
@@ -84,11 +91,11 @@ fun AiInputScreen(
                 onSend = {
                     val trimmed = inputText.trim()
                     if (trimmed.isNotEmpty()) {
-                        onSend(trimmed)
+                        viewModel.send(trimmed)
                         inputText = ""
                     }
                 },
-                isLoading = isLoading,
+                isLoading = uiState.isLoading,
             )
         },
     ) { padding ->
@@ -101,21 +108,25 @@ fun AiInputScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items(
-                items = messages,
-                key = { it.text + it.isUser }, // simple stable key for static data
+                items = uiState.messages,
+                // Index-based key keeps scroll-position stable even
+                // if two identical messages end up in the transcript
+                // (e.g. user retries the same phrase).
+                key = { message -> uiState.messages.indexOf(message).toString() + "_" + message.text.hashCode() },
             ) { message ->
                 ChatBubble(message = message)
             }
-            if (parsedAlarm != null) {
+            val parsed = uiState.parsedAlarm
+            if (parsed != null) {
                 item {
                     ParsedAlarmCard(
-                        prefill = parsedAlarm,
-                        onConfirm = { onConfirm(parsedAlarm) },
-                        onEdit = { onEdit(parsedAlarm) },
+                        prefill = parsed,
+                        onConfirm = { onConfirm(parsed) },
+                        onEdit = { onEdit(parsed) },
                     )
                 }
             }
-            if (isLoading) {
+            if (uiState.isLoading) {
                 item { TypingIndicator() }
             }
             item { Spacer(Modifier.height(8.dp)) }

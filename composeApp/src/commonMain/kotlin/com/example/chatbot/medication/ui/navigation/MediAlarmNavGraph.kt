@@ -6,19 +6,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.example.chatbot.medication.data.remote.MedicationParserRepository
 import com.example.chatbot.medication.data.repository.InMemoryMedicationRepository
 import com.example.chatbot.medication.domain.model.MedicationAlarmPrefill
 import com.example.chatbot.medication.ui.add.AddAlarmScreen
 import com.example.chatbot.medication.ui.add.AddAlarmViewModel
-import com.example.chatbot.medication.ui.ai.AiChatMessage
 import com.example.chatbot.medication.ui.ai.AiInputScreen
+import com.example.chatbot.medication.ui.ai.AiInputViewModel
 import com.example.chatbot.medication.ui.home.HomeScreen
 import com.example.chatbot.medication.ui.home.HomeViewModel
 
@@ -48,38 +46,32 @@ import com.example.chatbot.medication.ui.home.HomeViewModel
  *    recreated at the same time, so a save-then-add-another flow
  *    starts cleanly without any "reset" method.
  *
+ *  - [AiInputViewModel] is hoisted to the graph level too, for a
+ *    different reason: we want the chat transcript to survive the
+ *    "type → parse → tap Edit → AddAlarm → back" round-trip. A
+ *    fresh VM per entry would wipe the conversation the moment the
+ *    user opens the form to tweak one field.
+ *
  * The [InMemoryMedicationRepository] itself is instantiated once per
- * graph composition — both ViewModels share that same instance, which
- * is what makes "save alarm → home timeline updates" work.
+ * graph composition — both the home VM and the add-alarm VM share
+ * that same instance, which is what makes "save alarm → home
+ * timeline updates" work.
  *
- * ### Phase-3 AI seam
+ * ### Phase-4 AI wiring
  *
- * The AI chat still uses static messages and `parsedAlarm = null`;
- * the `onConfirm` / `onEdit` callbacks hand a prefill off to the
- * form screen. Phase 4 swaps the static list and `isLoading = false`
- * for a real parser.
+ * The parser repository is passed in from [com.example.chatbot.App]
+ * so its `HttpClient` is built exactly once per Activity/scene. The
+ * [AiInputViewModel] owns the chat transcript + parsed-card state;
+ * the screen is a pure consumer.
  */
 @Composable
-fun MediAlarmNavGraph() {
+fun MediAlarmNavGraph(parser: MedicationParserRepository) {
     val navController = rememberMediAlarmNavController()
     val saveableStateHolder = rememberSaveableStateHolder()
 
     val repository = remember { InMemoryMedicationRepository() }
     val homeViewModel = remember(repository) { HomeViewModel(repository) }
-
-    // Phase-2 AI chat state: owned here rather than in the screen so
-    // messages survive back-nav from the Parse -> Edit round-trip.
-    var aiMessages by remember {
-        mutableStateOf(
-            listOf(
-                AiChatMessage(
-                    text = "Hi! Tell me about your medication \u2014 e.g. " +
-                        "\u201CAmoxicillin 500mg 3x daily for 7 days starting tomorrow.\u201D",
-                    isUser = false,
-                ),
-            ),
-        )
-    }
+    val aiInputViewModel = remember(parser) { AiInputViewModel(parser) }
 
     val current = navController.current
     saveableStateHolder.SaveableStateProvider(key = screenKey(current)) {
@@ -110,12 +102,7 @@ fun MediAlarmNavGraph() {
             }
 
             Screen.AiInput -> AiInputScreen(
-                messages = aiMessages,
-                parsedAlarm = null, // Phase 4 populates after parsing.
-                isLoading = false,
-                onSend = { text ->
-                    aiMessages = aiMessages + AiChatMessage(text = text, isUser = true)
-                },
+                viewModel = aiInputViewModel,
                 onConfirm = { prefill -> navigateToPrefilledForm(navController, prefill) },
                 onEdit = { prefill -> navigateToPrefilledForm(navController, prefill) },
                 onBack = { navController.popBackStack() },

@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.chatbot.data.connectivity.ConnectivityObserver
 import com.example.chatbot.di.modelLoadStateOrReady
 import com.example.chatbot.di.provideAiRouter
+import com.example.chatbot.di.provideMedicationParser
 import com.example.chatbot.medication.ui.navigation.MediAlarmNavGraph
 import com.example.chatbot.medication.ui.theme.MediAlarmTheme
 import com.example.chatbot.ui.ChatScreen
@@ -27,7 +28,11 @@ import com.example.chatbot.ui.ChatViewModel
 @Preview
 fun App() {
     MediAlarmTheme {
-        MediAlarmNavGraph()
+        // Parser is hoisted here so its underlying HttpClient is
+        // built exactly once per Activity / scene — switching
+        // screens inside the nav graph never re-creates it.
+        val parser = remember { provideMedicationParser() }
+        MediAlarmNavGraph(parser = parser)
     }
 }
 
